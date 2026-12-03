@@ -21,7 +21,7 @@ namespace PlayLiftSetup
         {
             var folder = Installer.InstalledFolder();
             if (MessageBox.Show("Remove PlayLift" + (folder != null ? " from " + folder : "") + "?\n\n" +
-                                "Your settings and presets are kept.", "Uninstall PlayLift",
+                                "This also removes PlayLift's settings and presets. A PS5 pairing is kept.", "Uninstall PlayLift",
                                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return 1;
             if (Installer.PlayLiftRunning())

@@ -327,8 +327,9 @@ namespace PlayLiftSetup
                 return key?.GetValue("InstallLocation") as string;
         }
 
-        // Removes PlayLift's program files, shortcuts and registry entry. Settings and
-        // presets live in the user's data folder and are kept.
+        // Removes PlayLift's folder (program files, GPU components, and the settings and presets
+        // it keeps in runtime_local), its shortcuts and its registry entry. PS5 pairings live in
+        // the user's LocalAppData and are kept.
         public static void Uninstall(string folder)
         {
             foreach (var link in new[] {
