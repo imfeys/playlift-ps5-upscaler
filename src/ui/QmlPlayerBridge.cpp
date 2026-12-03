@@ -77,7 +77,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     nvidiaVrrProfile_ = vrrProfile;
     connect(vrrProfile, &NvidiaVrrProfileController::notice, this, &QmlPlayerBridge::notice);
     connect(this, &QmlPlayerBridge::preferencesChanged, vrrProfile, &NvidiaVrrProfileController::changed);
-    auto* checker = new UpdateChecker(version(), this);
+    // PlayLift releases are numbered on their own; the engine keeps Veyra's version.
+    auto* checker = new UpdateChecker(playliftVersion(), this);
     updates_ = checker;
     connect(checker, &UpdateChecker::notice, this, &QmlPlayerBridge::notice);
     createPerfDiagnostics();

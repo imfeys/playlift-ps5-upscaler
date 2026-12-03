@@ -1316,7 +1316,7 @@ VPage {
                             spacing: 4
                             VH1 { text: "PlayLift" }
                             Text {
-                                text: qsTr("Veyra engine ") + veyra.version
+                                text: (veyra.playliftVersion ? qsTr("Version %1").arg(veyra.playliftVersion) + " · " : "") + qsTr("Veyra engine ") + veyra.version
                                 color: Theme.t2
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody

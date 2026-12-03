@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PlayLift Setup: a small .NET Framework 4.8 installer (built into Windows 10 and 11,
+       so nothing else has to be installed first). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>PlayLift-Setup</AssemblyName>
+    <RootNamespace>PlayLiftSetup</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <ApplicationIcon>..\..\assets\playlift.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>PlayLift Setup</Product>
+    <Company>PlayLift</Company>
+    <Copyright>PlayLift contributors. GPL-3.0.</Copyright>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Management" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\playlift.ico" LogicalName="playlift.ico" />
+  </ItemGroup>
+</Project>

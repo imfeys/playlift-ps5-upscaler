@@ -1,0 +1,29 @@
+PlayLift - PS5 Remote Play & capture card upscaler
+==================================================
+
+Start PlayLift with PlayLift.exe.
+
+This portable folder does NOT include the GPU components
+-------------------------------------------------------
+DLSS, RTX Video, NR enhancement, Frame Generation and the AMD / Intel
+equivalents need runtime files from NVIDIA, AMD and Intel that PlayLift
+cannot redistribute. Without them PlayLift still runs, but those effects
+stay unavailable.
+
+The easy way: run PlayLift-Setup.exe from the same release. It installs
+PlayLift and downloads the GPU components from the official Veyra 2.2.2
+release by Likely7, checking the file against its published checksum.
+
+By hand:
+  1. Download Veyra-2.2.2-NVIDIA-win64-portable.zip (or the AMD one) from
+     https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2
+     and check it against that release's SHA256SUMS.txt.
+  2. Open the zip and go to  Veyra-2.2.2-...-portable\versions\2.2.2\
+  3. Copy the folders  runtime  and  runtime_local  next to PlayLift.exe.
+
+PlayLift's engine is Veyra 2.2.2, so use the components from that release.
+
+More: https://github.com/imfeys/playlift-ps5-upscaler
+PlayLift is not affiliated with or endorsed by Sony Interactive Entertainment.
+PlayStation and PS5 are trademarks of their owners. License: GPL-3.0 (see LICENSE);
+the PS5 Remote Play part is also under AGPL-3.0 (licenses\remoteplay, licenses\chiaki-ng).

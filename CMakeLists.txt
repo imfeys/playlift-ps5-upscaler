@@ -6,6 +6,9 @@ project(veyra VERSION 2.2.2 LANGUAGES C CXX)
 if(WIN32)
   enable_language(RC)
 endif()
+# PlayLift's own release number (update checks, About, the EXE's product version);
+# the engine keeps its Veyra version in VEYRA_DISPLAY_VERSION.
+set(PLAYLIFT_VERSION "1.0.0" CACHE STRING "PlayLift release version (x.y.z)")
 # Moonlight/Xbox have C sources independently of the optional PS5 backend.
 # Shown in the EXE's version resource and in the package name. CMake versions
 # must be numeric, so the beta marker lives here instead.
@@ -1615,7 +1618,8 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   endif()
   # VEYRA_DISPLAY_VERSION is the human-readable version the app reports; it is
   # the same value the resource file uses, so the UI cannot drift from it.
-  target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_DISPLAY_VERSION="${VEYRA_DISPLAY_VERSION}")
+  target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_DISPLAY_VERSION="${VEYRA_DISPLAY_VERSION}"
+    PLAYLIFT_VERSION="${PLAYLIFT_VERSION}")
   # libass (ISC) + FreeType/FriBidi/HarfBuzz, static, for full ASS/SSA effect
   # subtitles. Local prebuilt tree only (vcpkg x64-windows-static-md); never in
   # source Git. Without it ASS tracks fall back to the built-in styled renderer.
@@ -2212,9 +2216,11 @@ endif()
 
 # Layered child subtitle windows require a modern-Windows compatibility manifest.
 if(TARGET veyra_qml_ui)
-  set(VEYRA_RESOURCE_DESCRIPTION "Veyra Video Player")
-  set(VEYRA_RESOURCE_INTERNAL_NAME "veyra_qml_ui")
-  set(VEYRA_RESOURCE_FILENAME "veyra_qml_ui.exe")
+  # The player is shipped as PlayLift.exe.
+  set_target_properties(veyra_qml_ui PROPERTIES OUTPUT_NAME PlayLift)
+  set(VEYRA_RESOURCE_DESCRIPTION "PlayLift")
+  set(VEYRA_RESOURCE_INTERNAL_NAME "PlayLift")
+  set(VEYRA_RESOURCE_FILENAME "PlayLift.exe")
   configure_file(apps/veyra/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc @ONLY)
   target_sources(veyra_qml_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc)
   set(VEYRA_RESOURCE_DESCRIPTION "Veyra Launcher")
@@ -2229,14 +2235,14 @@ if(TARGET veyra_qml_ui)
   target_sources(veyra_update_worker PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/veyra-updater-version.rc)
 endif()
 configure_file(apps/veyra/resource.h ${CMAKE_CURRENT_BINARY_DIR}/veyra-resource.h COPYONLY)
-configure_file(assets/veyra.ico ${CMAKE_CURRENT_BINARY_DIR}/veyra.ico COPYONLY)
+configure_file(assets/playlift.ico ${CMAKE_CURRENT_BINARY_DIR}/veyra.ico COPYONLY)
 if(TARGET veyra_qml_ui)
   set_source_files_properties(
     ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc
     ${CMAKE_CURRENT_BINARY_DIR}/veyra-portable-version.rc
     ${CMAKE_CURRENT_BINARY_DIR}/veyra-updater-version.rc
     PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/veyra.ico;${CMAKE_CURRENT_SOURCE_DIR}/apps/veyra/resource.h")
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/playlift.ico;${CMAKE_CURRENT_SOURCE_DIR}/apps/veyra/resource.h")
 endif()
 # P4-c: the QML front end hosts the same layered child subtitle window.
 if(TARGET veyra_qml_ui)

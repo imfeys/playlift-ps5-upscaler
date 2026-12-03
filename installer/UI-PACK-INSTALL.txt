@@ -1,0 +1,22 @@
+PlayLift interface pack
+=======================
+
+This is only PlayLift's interface (the qml\Veyra folder). It runs on top of an
+official Veyra portable package, for people who already use Veyra. For the full
+PlayLift app, use PlayLift-Setup.exe instead.
+
+1. Download Veyra-2.2.2-NVIDIA-win64-portable.zip (or the AMD one) from
+   https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2
+   and extract it to a folder of its own.
+2. Go to  Veyra-2.2.2-...-portable\versions\2.2.2\qml\
+3. Rename the folder  Veyra  to  Veyra.original
+4. Copy the  qml\Veyra  folder from this zip into its place.
+5. Start Veyra.exe.
+
+Notes
+- On the official build, the lime accent is saved; blue, teal and violet, and
+  the Focus switch, last until the app closes (the full PlayLift build saves them).
+- Veyra's own updater replaces the interface with the official one when it updates.
+- To go back, delete the new Veyra folder and rename Veyra.original to Veyra.
+
+https://github.com/imfeys/playlift-ps5-upscaler
