@@ -5,7 +5,7 @@ name: Build PlayLift
 # pinned commit: GPU SDK headers (scripts/ci/fetch-sdks.ps1), chiaki-ng with Veyra's
 # reviewed patches (scripts/remoteplay), FFmpeg and the Remote Play libraries via vcpkg.
 #
-# Outputs (artifact "playlift-windows", and a GitHub release for v* tags):
+# Outputs (artifact "playlift-windows", and a GitHub release for playlift-v* tags):
 #   PlayLift-Setup.exe          installer: PlayLift + GPU components from the official Veyra release
 #   PlayLift-<v>-win64.zip      portable PlayLift without proprietary GPU runtimes
 #   PlayLift-UI-<v>.zip         the interface alone, to drop over an official Veyra 2.2.3 portable
@@ -16,7 +16,7 @@ name: Build PlayLift
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    tags: ['playlift-v*']   # Veyra's own v* tags came with the fork
 
 permissions:
   contents: read
@@ -55,9 +55,9 @@ jobs:
 
       - name: Version
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $version = $env:GITHUB_REF_NAME.Substring(1)
-            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Release tags must be vX.Y.Z, got $env:GITHUB_REF_NAME" }
+          if ($env:GITHUB_REF -like 'refs/tags/playlift-v*') {
+            $version = $env:GITHUB_REF_NAME.Substring('playlift-v'.Length)
+            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Release tags must be playlift-vX.Y.Z, got $env:GITHUB_REF_NAME" }
             $label = $version
           } else {
             $version = '1.0.0'
@@ -310,7 +310,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/playlift-v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -326,7 +326,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${GITHUB_REF_NAME#playlift-v}"
           sed "s/{{VERSION}}/$version/g" .github/release-notes.md > notes.md
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
             --title "PlayLift $version" --notes-file notes.md --latest

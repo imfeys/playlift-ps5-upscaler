@@ -12,7 +12,8 @@ namespace veyra::ui {
 namespace {
 constexpr qsizetype maxBody = 128 * 1024;
 QVersionNumber versionNumber(const QString& text, bool local) {
-    static const QRegularExpression stable(QStringLiteral("^v?([0-9]+\\.[0-9]+\\.[0-9]+)$"));
+    // PlayLift releases are tagged playlift-vX.Y.Z (the fork keeps Veyra's own vX.Y.Z tags).
+    static const QRegularExpression stable(QStringLiteral("^(?:playlift-)?v?([0-9]+\\.[0-9]+\\.[0-9]+)$"));
     static const QRegularExpression installed(QStringLiteral("^v?([0-9]+\\.[0-9]+\\.[0-9]+)(?:\\.0)?(?:-[A-Za-z0-9.-]+)?$"));
     const auto match = (local ? installed : stable).match(text);
     return match.hasMatch() ? QVersionNumber::fromString(match.captured(1)) : QVersionNumber{};

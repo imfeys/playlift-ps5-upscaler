@@ -73,7 +73,7 @@ QUrl releaseApiUrl(DownloadRoute route) {
 }
 
 QUrl assetUrl(const QString& version, const QString& asset, DownloadRoute route) {
-    return routedUrl(origin() + QStringLiteral("/imfeys/playlift-ps5-upscaler/releases/download/v")
+    return routedUrl(origin() + QStringLiteral("/imfeys/playlift-ps5-upscaler/releases/download/playlift-v")
         + version + u'/' + asset, route);
 }
 

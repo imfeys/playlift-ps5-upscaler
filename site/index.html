@@ -230,7 +230,7 @@
       const r = await fetch("https://api.github.com/repos/imfeys/playlift-ps5-upscaler/releases/latest");
       if (!r.ok) return;
       const rel = await r.json();
-      const version = rel.tag_name.replace(/^v/, "");
+      const version = rel.tag_name.replace(/^(playlift-)?v/, "");
       const date = new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
       const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB";
       document.getElementById("hero-meta").textContent = `Version ${version} · ${date} · Windows 10 / 11, 64-bit`;
