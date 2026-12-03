@@ -338,7 +338,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
-                                   "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats"};
+                                   "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
+                                   // Veyra Capture: Live view focus mode (picture only).
+                                   "liveFocus"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -384,7 +386,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = v;
     } else if (key == QLatin1String("accent")) {
         const QString v = value.toString();
-        if (v != QLatin1String("orange") && v != QLatin1String("white")) return false;
+        // Veyra Capture accents (qml/Veyra/Theme.qml); "orange" is kept for old settings.
+        static const QStringList accents{"blue", "teal", "violet", "amber", "orange", "white"};
+        if (!accents.contains(v)) return false;
         stored = v;
     } else if (key == QLatin1String("backdrop")) {
         bool ok = false; const int n = value.toInt(&ok);

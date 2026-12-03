@@ -46,10 +46,7 @@ Item {
     }
 
     signal startPs5()
-    signal startMoonlight()
     signal startXbox()
-    signal startScreen()
-    signal startScreenCrop()
 
     CaptureGuideDialog { id: captureGuide }
 
@@ -94,11 +91,6 @@ Item {
         function onInstallationReady() { host.open("update") }
     }
 
-    NetworkSourceDialog {
-        id: networkDialog
-        dialogHost: host
-    }
-
     // --- 采集卡 -----------------------------------------------------------
     // The 1.4.4 capture panel, in the new design: device details and formats are
     // queried asynchronously, only an explicitly chosen audio input is opened,
@@ -126,83 +118,13 @@ Item {
             && host.controllerPanel.captureOnly === (veyra.ps5LoginPrompt?.controlOnly === true)
     }
 
-    // --- PC 串流（Sunshine / GameStream） ----------------------------------
-    // Hosts, pairing, the host's apps and the stream-core settings. The effect chain is not here: once
-    // connected, the picture goes through the software's own pages like any other source.
-    PcSourceDialog {
-        id: mlDialog
-        dialogHost: host
-    }
-
-    // --- Xbox 串流（非官方） ---------------------------------------------------
+    // --- Xbox console picker (controller passthrough over a capture card) -----
     // Sign in with the Xbox (Microsoft) account on Microsoft's own page via a device code, pick a console,
     // start. The software never sees the password; only a refresh token is kept, encrypted for this user.
     XboxSourceDialog {
         id: xbDialog
         dialogHost: host
         chooseForCapture: host.xboxHostPicker
-    }
-
-    // --- 屏幕捕获 ---------------------------------------------------------
-    DialogLayer {
-        id: screenNotice
-        dialogHost: host
-        objectName: "screen-capture-notice"
-        key: "screen"
-        title: qsTr("屏幕捕获说明")
-        glyph: "monitor"
-        dialogWidth: 560
-        minimumBodyWidth: 0
-        actions: [
-            { label: qsTr("继续普通采集") },
-            { label: qsTr("打开 Magpie"), primary: true }
-        ]
-        onActionTriggered: label => {
-            if (label === qsTr("打开 Magpie"))
-                Qt.openUrlExternally("https://github.com/SAOG0721/Magpie")
-            else if (label === qsTr("继续普通采集"))
-                host.open("screen-viewing")
-        }
-
-        Shortcut {
-            sequence: "Esc"
-            enabled: screenNotice.shown
-            onActivated: host.close()
-        }
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            Repeater {
-                model: [
-                    qsTr("Veyra 目前由我一人开发和维护，我没有精力继续跟进 PC 游戏捕获和兼容性。"),
-                    qsTr("玩 PC 游戏，我强烈推荐上游的 Magpie。它有更多缩放器和画面效果，也更侧重 PC 捕获性能。尤其推荐给玩带反作弊的网游、老游戏或使用模拟器的用户。"),
-                    qsTr("Veyra 的屏幕捕获已移除鼠标穿透，仅保留用于观看视频的窗口和显示器采集。")
-                ]
-                delegate: Text {
-                    required property string modelData
-                    Layout.fillWidth: true
-                    text: modelData
-                    wrapMode: Text.Wrap
-                    color: Theme.t1
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsBody
-                    lineHeight: 1.25
-                }
-            }
-        }
-    }
-    ScreenSourceDialog {
-        id: screenDialog
-        dialogHost: host
-    }
-
-    // --- 字幕设置 ---------------------------------------------------------
-    SubtitleSettingsDialog {
-        id: subtitleDialog
-        dialogHost: host
-    }
-    LiveTranslationDialog {
-        dialogHost: host
     }
 
     // --- 音频设置 ---------------------------------------------------------

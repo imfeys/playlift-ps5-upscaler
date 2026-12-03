@@ -322,9 +322,8 @@ VPage {
             VButton {
                 id: sourceBtn
                 objectName: "pro-source-button"
-                iconName: veyra.sourceKind === "ps5" ? "gamepad" : veyra.sourceKind === "moonlight" ? "cast" : veyra.sourceKind === "xbox" ? "gamepad" : veyra.sourceKind === "screen" ? "monitor"
-                        : veyra.sourceKind === "image" ? "image" : veyra.sourceKind === "file" ? "film" : "video"
-                text: veyra.sourceTitle.length > 0 ? veyra.sourceTitle : qsTr("片源")
+                iconName: veyra.sourceKind === "ps5" ? "gamepad" : "video"
+                text: veyra.sourceTitle.length > 0 ? veyra.sourceTitle : qsTr("No source")
                 tip: text
                 maxTextWidth: sourceLoading.visible
                     ? Math.max(32, Math.min(260, sourceInfo.titleAndFormatSpace
@@ -433,18 +432,14 @@ VPage {
             height: actionViewport.height
             spacing: 8
 
-            // View toggle. Choosing 节点 asks first, because switching rebuilds the
-            // whole processing chain (design note: 切换需要确认，会重建处理链).
-            VSeg {
-                objectName: "pro-mode-switch"
-                options: [{ id: "list", label: qsTr("列表"), icon: "list" }, { id: "node", label: qsTr("节点"), icon: "nodes" }]
-                current: veyra.nodeMode === 1 ? "node" : "list"
-                onPicked: id => {
-                    const target = id === "node" ? 1 : 0
-                    if (target === veyra.nodeMode) { if (target === 1) root.requestPage("node"); return }
-                    switchDialog.targetMode = target
-                    switchDialog.open()
-                }
+            // Focus: hide the effects panel and meters so the picture fills the page.
+            VButton {
+                objectName: "pro-focus"
+                iconName: root.focusMode ? "sliders" : "fit"
+                text: head.compactActions ? "" : (root.focusMode ? qsTr("Show panels") : qsTr("Focus"))
+                icon: head.compactActions
+                tip: root.focusMode ? qsTr("Show the effects panel and meters") : qsTr("Hide panels, picture only")
+                onClicked: root.setFocusMode(!root.focusMode)
             }
             VButton {
                 id: screenshotButton
@@ -629,10 +624,16 @@ VPage {
 
     // One geometry contract for this layout and Main's native video HWND.
     // These are available before the first layout pass when a source is opened.
-    readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
+    // Focus mode (header button): the picture takes the whole page, no inspector or meters.
+    // Saved as the "liveFocus" preference where the runtime knows it; an older runtime
+    // refuses the key, and the choice then lasts for this session only.
+    property bool focusChoice: veyra.preferences.liveFocus === true
+    function setFocusMode(on) { focusChoice = on; veyra.setPreference("liveFocus", on) }
+    readonly property bool focusMode: focusChoice && !root.overlay
+    readonly property real videoColumnWidth: Math.max(1, root.width - (root.focusMode ? 0 : root.inspectorWidth + 10) - 14 * 2)
     readonly property real metersHeight: Math.max(172, meter3Content.implicitHeight + 28, stageGrid.implicitHeight + 66)
     readonly property real pictureSpace: root.height - 14 * 2 - head.height - 10 - transport.height
-    readonly property bool showMeters: root.onboardingActive || pictureSpace >= metersHeight + 10 + 80
+    readonly property bool showMeters: !root.focusMode && (root.onboardingActive || pictureSpace >= metersHeight + 10 + 80)
     readonly property real videoCardHeight: Math.max(transport.height + 1,
         pictureSpace + transport.height - (showMeters ? metersHeight + 10 : 0))
     readonly property rect videoViewport: Qt.rect(14, 14 + head.height + 10,
@@ -712,205 +713,141 @@ VPage {
                          veyra.protectionDrawShape.length > 0
                 onActivated: veyra.beginProtectionDraw("")
             }
-            Text {
+            // Nothing running: say so, and offer the two ways in.
+            ColumnLayout {
                 anchors.centerIn: parent
                 visible: !veyra.hasSource
-                text: veyra.statusText
-                color: Theme.t3
-                font.family: Theme.fontUi
-                font.pixelSize: Theme.fsH3
+                spacing: 14
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: veyra.openingSource === true ? veyra.statusText : qsTr("No source running")
+                    color: Theme.t2
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsH3
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: veyra.openingSource !== true
+                    spacing: 8
+                    VButton { iconName: "video"; text: qsTr("Capture card"); onClicked: veyra.openCaptureDialog() }
+                    VButton { iconName: "gamepad"; text: qsTr("PS5 Remote Play"); onClicked: veyra.openPs5Dialog() }
+                }
             }
         }
 
-        // Transport controls; source/output details are in the header.
+        // Live transport: freeze/resume, the live marker, then the picture tools.
+        // Capture and streams have no timeline, so there is no seek bar.
         Item {
             id: transport
             objectName: "pro-transport"
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            readonly property bool compact: width < 520
-            height: compact ? 68 : 34
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            height: 38
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.leftMargin: -8; anchors.rightMargin: -8
+                height: 1
+                color: Theme.stroke
+            }
+            component BarButton: Item {
+                id: barBtn
+                property string glyph: ""
+                property string tip: ""
+                property bool highlighted: false
+                signal tapped()
+                implicitWidth: 30; implicitHeight: 30
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.rCtl
+                    color: barHover.hovered ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
+                }
+                VIcon {
+                    anchors.centerIn: parent
+                    name: barBtn.glyph
+                    color: barBtn.highlighted ? Theme.warn : barHover.hovered ? Theme.t1 : Theme.t2
+                }
+                HoverHandler { id: barHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: barBtn.tapped() }
+                ToolTip.visible: barHover.hovered && tip.length > 0
+                ToolTip.text: barBtn.tip
+            }
             RowLayout {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.rightMargin: transport.compact ? 0 : playbackActions.width + 10
-                height: 34
-                spacing: 10
-                Item {
-                    implicitWidth: 28; implicitHeight: 28
-                    VIcon {
+                anchors.fill: parent
+                spacing: 6
+                BarButton {
+                    objectName: "pro-pause"
+                    enabled: veyra.hasSource
+                    glyph: (veyra.running && !veyra.paused) ? "pause" : "play"
+                    tip: veyra.paused ? qsTr("Resume preview") : qsTr("Freeze preview (the session keeps running)")
+                    onTapped: veyra.togglePlayPause()
+                }
+                Rectangle {
+                    visible: veyra.hasSource
+                    implicitWidth: liveText.implicitWidth + 18
+                    implicitHeight: 20
+                    radius: 10
+                    color: veyra.paused ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.14)
+                    Row {
                         anchors.centerIn: parent
-                        name: (veyra.running && !veyra.paused) ? "pause" : "play"
-                        color: Theme.t2
-                    }
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: veyra.togglePlayPause() }
-                }
-                Text {
-                    text: veyra.positionText
-                    color: Theme.t2
-                    font.family: Theme.fontMono
-                    font.pixelSize: Theme.fsSmall
-                }
-                Item {
-                    id: proSeekArea
-                    objectName: "pro-seek"
-                    Layout.fillWidth: true
-                    implicitHeight: 14
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        height: 3
-                        radius: 9
-                        color: Qt.rgba(1, 1, 1, 0.14)
-                        // White; the sunset gradient along the rail in the dusk palette.
+                        spacing: 5
                         Rectangle {
-                            width: parent.width * proSeekArea.frac
-                            height: parent.height
-                            radius: 9
-                            color: "#FFFFFF"
-                            visible: !Theme.accentGradient
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 6; height: 6; radius: 3
+                            color: veyra.paused ? Theme.t3 : Theme.err
                         }
-                        VAccentFill {
-                            width: parent.width * proSeekArea.frac
-                            height: parent.height
-                            radius: 9
-                            farEnd: true
-                            span: parent.width
-                            visible: Theme.accentGradient
+                        Text {
+                            id: liveText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: veyra.paused ? qsTr("FROZEN") : qsTr("LIVE")
+                            color: veyra.paused ? Theme.t2 : "#FFB4B4"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
                         }
-                    }
-                    // Press or drag anywhere on the rail: the picture follows the
-                    // pointer (a seek every 120 ms) and lands on release.
-                    property bool scrubbing: false
-                    property real scrubFrac: 0
-                    readonly property real frac: scrubbing ? scrubFrac : Math.max(0, Math.min(1, veyra.progress))
-                    Rectangle {
-                        width: 11; height: 11; radius: 5.5
-                        color: "#FFFFFF"
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: proSeekArea.frac * proSeekArea.width - width / 2
-                        visible: proSeekMouse.containsMouse || proSeekArea.scrubbing
-                    }
-                    Timer {
-                        id: proScrubSeek
-                        // Restarted on every move, so it fires only once the drag settles
-                        // (see CineBar.qml for why overlapping seeks break playback).
-                        interval: 250
-                        onTriggered: if (proSeekArea.scrubbing) veyra.seekTo(veyra.timelineSeconds(proSeekArea.scrubFrac))
-                    }
-                    MouseArea {
-                        id: proSeekMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        enabled: veyra.timelineSeekable
-                        cursorShape: Qt.PointingHandCursor
-                        preventStealing: true
-                        function fracAt(x) { return Math.max(0, Math.min(1, x / Math.max(1, proSeekArea.width))) }
-                        onPressed: mouse => { proSeekArea.scrubFrac = fracAt(mouse.x); proSeekArea.scrubbing = true }
-                        onPositionChanged: mouse => {
-                            if (!proSeekArea.scrubbing) return
-                            proSeekArea.scrubFrac = fracAt(mouse.x)
-                            proScrubSeek.restart()
-                        }
-                        onReleased: mouse => {
-                            proScrubSeek.stop()
-                            const target = veyra.timelineSeconds(fracAt(mouse.x))
-                            proSeekArea.scrubbing = false
-                            veyra.seekTo(target)
-                        }
-                        onCanceled: { proScrubSeek.stop(); proSeekArea.scrubbing = false }
                     }
                 }
                 Text {
-                    text: veyra.durationText
-                    visible: !veyra.liveTimeshift.available
-                    color: Theme.t2
-                    font.family: Theme.fontMono
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.leftMargin: 6
+                    text: veyra.hasSource && veyra.outputSummary.length > 0 ? qsTr("Output ") + veyra.outputSummary.replace("x", "×") : ""
+                    color: Theme.t3
+                    font.family: Theme.fontUi
                     font.pixelSize: Theme.fsSmall
+                    elide: Text.ElideRight
                 }
                 VButton {
                     objectName: "pro-return-live"
                     visible: veyra.liveTimeshift.available
                     ghost: true
-                    text: qsTr("回到直播")
+                    text: qsTr("Back to live")
                     onClicked: veyra.returnToLive()
                 }
-            }
-            RowLayout {
-                id: playbackActions
-                objectName: "pro-transport-actions"
-                anchors.right: parent.right
-                y: transport.compact ? 34 : 0
-                height: 34
-                spacing: 10
-                PlaybackRateButton { objectName: "pro-playback-rate" }
                 RotateButton { objectName: "pro-rotate" }
                 VTag {
                     objectName: "pro-fg-tag"
                     visible: veyra.hasSource
                     kind: veyra.fgEnabled ? "acc" : ""
-                    text: veyra.fgEnabled ? veyra.fgMultiplier + "X" : qsTr("补帧关")
-                }
-                // Subtitle and audio-track menus (field request 2026-10-01), the same menus as the
-                // 极简 pill's, beside the fullscreen button.
-                component BarButton: Item {
-                    id: barBtn
-                    property string glyph: ""
-                    property string tip: ""
-                    property bool highlighted: false
-                    signal tapped()
-                    implicitWidth: 28; implicitHeight: 28
-                    VIcon {
-                        anchors.centerIn: parent
-                        name: barBtn.glyph
-                        color: barBtn.highlighted ? Theme.warn : barHover.hovered ? Theme.t1 : Theme.t2
-                    }
-                    HoverHandler { id: barHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: barBtn.tapped() }
-                    ToolTip.visible: barHover.hovered
-                    ToolTip.text: barBtn.tip
-                }
-                BarButton {
-                    id: proCcButton
-                    objectName: "pro-subtitles"
-                    glyph: "cc"
-                    tip: qsTr("字幕")
-                    visible: veyra.hasSource && !veyra.isCapture
-                    onTapped: proCcMenu.openAt(proCcButton, "up")
+                    text: veyra.fgEnabled ? "FG " + veyra.fgMultiplier + "X" : qsTr("FG off")
                 }
                 BarButton {
                     id: proAudioButton
                     objectName: "pro-audio-tracks"
-                    glyph: proAudioMenu.captureSource ? "vol" : "music"
+                    glyph: "vol"
                     tip: proAudioMenu.buttonLabel
                     highlighted: proAudioMenu.monitorOff
-                    visible: veyra.hasSource && (!veyra.isCapture || proAudioMenu.captureSource)
+                    visible: veyra.hasSource
                     onTapped: proAudioMenu.openAt(proAudioButton, "up")
                 }
                 BarButton {
-                    id: proPlaylistButton
-                    objectName: "pro-playlist"
-                    glyph: "list"
-                    tip: qsTr("播放列表")
-                    enabled: root.playlistActionEnabled
-                    Accessible.role: Accessible.Button
-                    Accessible.name: tip
-                    Accessible.onPressAction: if (enabled) proPlaylistButton.tapped()
-                    onTapped: veyra.showPlaylist()
-                }
-                // Fullscreen, at the picture's bottom-right corner where players put it.
-                Item {
                     objectName: "pro-fullscreen"
-                    implicitWidth: 28; implicitHeight: 28
-                    VIcon { anchors.centerIn: parent; name: "max"; color: fullHover.hovered ? Theme.t1 : Theme.t2 }
-                    HoverHandler { id: fullHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.requestFullscreen() }
-                    ToolTip.visible: fullHover.hovered
-                    ToolTip.text: qsTr("全屏（双击画面 / F11）· 全屏后按 %1 打开快速调节").arg("Home")
+                    glyph: "max"
+                    tip: qsTr("Fullscreen (double-click the picture / F11) · press Home in fullscreen for the effects panel")
+                    onTapped: root.requestFullscreen()
                 }
             }
         }
@@ -1288,7 +1225,7 @@ VPage {
     MouseArea {
         id: inspectorSplit
         objectName: "pro-inspector-split"
-        visible: !root.overlay
+        visible: !root.overlay && !root.focusMode
         x: insp.x - 10
         y: insp.y
         width: 10
@@ -1336,6 +1273,7 @@ VPage {
     Rectangle {
         id: insp
         objectName: "pro-inspector"
+        visible: !root.focusMode
         readonly property bool videoCover: root.overlay
         property real coverRadius: radius
         anchors.right: parent.right
@@ -1366,45 +1304,70 @@ VPage {
             anchors.rightMargin: root.tab === "color" ? insp.border.width : 0
             spacing: 0
 
-            // .insp-tabs: five tabs, equal width, 30px, radius 9.
+            // Effect tabs: icon over label, an accent line under the current one.
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 8
-                spacing: 2
+                Layout.leftMargin: 6
+                Layout.rightMargin: 6
+                Layout.topMargin: 4
+                spacing: 0
                 Repeater {
                     model: [
-                        { id: "quality", label: qsTr("画质") },
-                        { id: "fg", label: qsTr("补帧") },
-                        { id: "color", label: qsTr("色彩") },
-                        { id: "audio", label: qsTr("声音") },
-                        { id: "display", label: qsTr("显示") }
+                        { id: "quality", label: qsTr("画质"), icon: "sparkles" },
+                        { id: "fg", label: qsTr("补帧"), icon: "layers" },
+                        { id: "color", label: qsTr("色彩"), icon: "palette" },
+                        { id: "audio", label: qsTr("声音"), icon: "vol" },
+                        { id: "display", label: qsTr("显示"), icon: "monitor" }
                     ]
-                    delegate: Rectangle {
+                    delegate: Item {
+                        id: tabItem
                         required property var modelData
+                        readonly property bool current: root.tab === modelData.id
+                        objectName: "pro-tab-" + modelData.id
                         Layout.fillWidth: true
-                        implicitWidth: tabLabel.implicitWidth + 10
-                        implicitHeight: Math.max(30, tabLabel.implicitHeight + 8)
-                        radius: 9
-                        color: root.tab === modelData.id ? Theme.card3
-                             : tabHover.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
-                        Behavior on color { ColorAnimation { duration: Theme.d(200) } }
+                        implicitWidth: Math.max(tabIcon.width, tabLabel.implicitWidth) + 10
+                        implicitHeight: 50
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            radius: Theme.rCtl
+                            color: tabHover.hovered && !tabItem.current ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+                        }
+                        VIcon {
+                            id: tabIcon
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 8
+                            name: tabItem.modelData.icon
+                            size: 15
+                            color: tabItem.current ? Theme.accent : Theme.t3
+                        }
                         Text {
                             id: tabLabel
-                            width: Math.max(1, parent.width - 6)
-                            anchors.centerIn: parent
+                            width: Math.max(1, parent.width - 4)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 28
                             horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            text: modelData.label
-                            color: root.tab === modelData.id ? Theme.t1 : Theme.t2
+                            elide: Text.ElideRight
+                            text: tabItem.modelData.label
+                            color: tabItem.current ? Theme.t1 : Theme.t2
                             font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsBody
-                            font.weight: Font.Medium
+                            font.pixelSize: Theme.fsSmall
+                            font.weight: tabItem.current ? Font.DemiBold : Font.Normal
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width - 16
+                            height: 2
+                            radius: 1
+                            color: tabItem.current ? Theme.accent : "transparent"
                         }
                         HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: root.tab = modelData.id }
+                        TapHandler { onTapped: root.tab = tabItem.modelData.id }
                     }
                 }
             }
+            Rectangle { Layout.fillWidth: true; Layout.bottomMargin: 8; implicitHeight: 1; color: Theme.stroke }
 
             // .chainbar: the processing order, chips joined by arrows. Fixed order:
             // 补帧 is always last and RTX Video HDR sits immediately before it.
@@ -2136,7 +2099,9 @@ VPage {
                     objectName: "pro-inspector-status"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: veyra.statusText
+                    // The engine's idle status asks for a video file; this build has none.
+                    text: veyra.hasSource || veyra.failed || veyra.openingSource === true
+                          ? veyra.statusText : qsTr("Start a capture card or PS5 stream")
                     color: Theme.t2
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsSmall
@@ -2165,24 +2130,6 @@ VPage {
     }
     readonly property real testMenuScale: sourceMenu.motionScale
 
-    // The pill's 字幕 / 音轨 menus, for the video bar's buttons.
-    VMenu {
-        id: proCcMenu
-        title: qsTr("字幕")
-        items: [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
-            .concat(veyra.subtitleTracks.map(t => ({ label: t.label, note: t.note, track: t.index,
-                                                     disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
-            .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
-                     { sep: true },
-                     { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
-                     { label: qsTr("实时翻译设置…"), icon: "type", act: "translation" }])
-        onPicked: (i, o) => {
-            if (o.act === "load") veyra.loadSubtitleDialog()
-            else if (o.act === "dlg") root.requestDialog("subtitle")
-            else if (o.act === "translation") root.requestDialog("translation")
-            else if (o.track !== undefined) veyra.subtitlePrimary = o.track
-        }
-    }
     PlayerAudioMenu {
         id: proAudioMenu
         objectName: "pro-audio-menu"
@@ -2196,22 +2143,14 @@ VPage {
         items: (veyra.sourceName.length > 0
                 ? [{ label: (veyra.isCapture ? qsTr("采集卡 · ") : "") + veyra.sourceName, note: veyra.sourceSummary,
                      checked: true, icon: "video", act: "" }] : [])
-            .concat([{ label: qsTr("打开文件…"), icon: "folder", act: "file" },
-                { label: qsTr("播放地址…"), icon: "cast", act: "network" },
-                     { label: qsTr("PS5 串流…"), icon: "gamepad", act: "ps5" },
-                     { label: qsTr("PC 串流…"), icon: "cast", act: "moonlight" },
-                     { label: qsTr("Xbox 串流…"), icon: "gamepad", act: "xbox" },
-                     { label: qsTr("屏幕捕获…"), icon: "monitor", act: "screen" },
+            .concat([{ label: qsTr("Capture card…"), icon: "video", act: "capture" },
+                     { label: qsTr("PS5 Remote Play…"), icon: "gamepad", act: "ps5" },
                      { sep: true },
-                     { label: qsTr("采集卡设置…"), icon: "settings", act: "capture" }])
+                     { label: qsTr("Back to sources"), icon: "home", act: "home" }])
         onPicked: (i, o) => {
-            if (o.act === "file") veyra.openFileDialog()
-            else if (o.act === "network") veyra.openNetworkDialog()
-            else if (o.act === "ps5") veyra.openPs5Dialog()
-            else if (o.act === "moonlight") veyra.openMoonlightDialog()
-            else if (o.act === "xbox") veyra.openXboxDialog()
-            else if (o.act === "screen") veyra.openScreenCaptureDialog()
+            if (o.act === "ps5") veyra.openPs5Dialog()
             else if (o.act === "capture") veyra.openCaptureDialog()
+            else if (o.act === "home") root.requestPage("home")
         }
     }
     // The design puts 另存为 / 管理 in the professional page's preset menu.
@@ -2276,112 +2215,6 @@ VPage {
             // Let the model remove the card only after acceptance; a fade also
             // hides a retained layer when the engine refuses deletion.
             else if (o.act === "del") veyra.removeEffect(nodeIndex)
-        }
-    }
-
-    // presets.js DIALOGS.toNode / toList: the two modes side by side, then what
-    // switching means. Independent configurations; the node canvas starts empty
-    // the first time and keeps its chain afterwards.
-    component ModeCard: Rectangle {
-        id: mc
-        property string glyph: ""
-        property string heading: ""
-        property string detail: ""
-        property string tag: ""
-        property bool active: false
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        implicitHeight: modeCol.implicitHeight + 24
-        radius: 12
-        color: active ? Qt.rgba(1, 138 / 255, 61 / 255, 0.08) : Theme.card2
-        border.width: 1
-        border.color: active ? Theme.accent : Theme.stroke
-        ColumnLayout {
-            id: modeCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 12
-            spacing: 6
-            Rectangle {
-                implicitWidth: 28; implicitHeight: 28; radius: 8
-                color: Qt.rgba(1, 1, 1, 0.06)
-                VIcon { anchors.centerIn: parent; name: mc.glyph; size: 14 }
-            }
-            Text {
-                text: mc.heading
-                color: Theme.t1
-                font.family: Theme.fontUi; font.pixelSize: 13
-                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
-            }
-            Text {
-                Layout.fillWidth: true
-                text: mc.detail
-                color: Theme.t3
-                font.family: Theme.fontUi; font.pixelSize: 11
-                wrapMode: Text.WordWrap
-            }
-            VTag { text: mc.tag; kind: mc.active ? "acc" : "" }
-        }
-    }
-    component Bullet: RowLayout {
-        id: bl
-        property string text: ""
-        Layout.fillWidth: true
-        spacing: 8
-        Rectangle { Layout.alignment: Qt.AlignTop; Layout.topMargin: 7; implicitWidth: 4; implicitHeight: 4; radius: 2; color: Theme.t3 }
-        Text {
-            Layout.fillWidth: true
-            text: bl.text
-            color: Theme.t2
-            font.family: Theme.fontUi; font.pixelSize: 12
-            wrapMode: Text.WordWrap
-            lineHeight: 1.25
-        }
-    }
-
-    VConfirm {
-        id: switchDialog
-        property int targetMode: 1
-        objectName: "node-switch-dialog"
-        cardWidth: targetMode === 1 ? 560 : 480
-        glyph: targetMode === 1 ? "nodes" : "list"
-        title: targetMode === 1 ? qsTr("切换到节点模式？") : qsTr("切换回列表模式？")
-        acceptText: targetMode === 1 ? qsTr("切换到节点模式") : qsTr("切换到列表模式")
-        acceptIcon: targetMode === 1 ? "nodes" : "list"
-        RowLayout {
-            objectName: "node-switch-cards"
-            visible: switchDialog.targetMode === 1
-            Layout.fillWidth: true
-            spacing: 8
-            ModeCard {
-                glyph: "list"
-                heading: qsTr("列表模式")
-                detail: qsTr("固定顺序：超分 → NR → 保护 → HDR → 补帧")
-                tag: qsTr("当前 · 设置会原样保留")
-            }
-            VIcon { name: "right"; color: Theme.t3 }
-            ModeCard {
-                glyph: "nodes"
-                heading: qsTr("节点模式")
-                detail: qsTr("自由排列节点，按连线顺序运行")
-                tag: qsTr("首次进入为空白画布，之后保留上次的节点链")
-                active: true
-            }
-        }
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            Bullet { visible: switchDialog.targetMode === 1; text: qsTr("两种模式的设置、预设完全分开保存，切回列表时恢复列表原来的设置。") }
-            Bullet { visible: switchDialog.targetMode === 1; text: qsTr("切换会重建处理链，画面可能停顿几百毫秒。") }
-            Bullet { visible: switchDialog.targetMode === 1; text: qsTr("节点模式按连线顺序真实执行；离线导出仅支持列表模式。") }
-            Bullet { visible: switchDialog.targetMode === 0; text: qsTr("回到列表模式，恢复列表之前的设置和预设。") }
-            Bullet { visible: switchDialog.targetMode === 0; text: qsTr("节点链会保留，下次切回节点模式时继续使用。") }
-            Bullet { visible: switchDialog.targetMode === 0; text: qsTr("切换会重建处理链，画面可能停顿几百毫秒。") }
-        }
-        onAccepted: {
-            veyra.nodeMode = targetMode
-            if (veyra.nodeMode === targetMode) root.requestPage(targetMode === 1 ? "node" : "pro")
         }
     }
 
