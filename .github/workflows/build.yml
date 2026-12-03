@@ -182,7 +182,7 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet protobuf grpcio-tools
           # chiaki-ng's lib/protobuf needs the protoc compiler on PATH.
           choco install protoc -y --no-progress --version 29.3.0
-          "C:ProgramDataocolateybin" >> $env:GITHUB_PATH
+          "C:/ProgramData/chocolatey/bin" >> $env:GITHUB_PATH
           protoc --version
 
       - name: Configure (preset x64-release)
