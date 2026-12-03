@@ -30,10 +30,15 @@ The engine is Veyra's own C++ / D3D12 code, unchanged except for one small prefe
 | | Veyra | PlayLift |
 |---|---|---|
 | Sources | files, images, network, screen, PC stream, capture card, PS5, Xbox | capture card, PS5 |
-| Pages | Home, Minimal, Pro (list / node), Export, Settings | **Sources**, **Live**, **Settings** |
-| Navigation | auto-hiding top dock | permanent title bar with tabs, live status and window buttons |
-| Look | dusk / classic palettes, sunset gradients, intro animation and music, portrait backgrounds | one flat graphite theme, accent blue / teal / violet / amber / white |
-| Live view | file transport (seek bar, speed, subtitles, playlist) | live transport: freeze, LIVE pill, back-to-live, audio, fullscreen; **Focus** hides the inspector |
+| Pages | Home, Minimal, Pro (list / node), Export, Settings | **Home**, **Play**, **Settings** |
+| Navigation | auto-hiding top dock | navigation rail on the left; slim top bar with page name, live status and window buttons |
+| Look | dusk / classic palettes, sunset gradients, intro animation and music, portrait backgrounds | one "midnight" theme (navy, rounded cards), accent lime / blue / teal / violet / amber / white |
+| Home | file browser and recent files | greeting, large PS5 and capture-card cards, resume strip, three-step "how it works" |
+| Effects | always-open tabbed inspector with meter cards under the picture | **effects dock** under the picture: one tile per effect with an on/off switch and its status; a tap opens that effect's panel beside the picture |
+| Stats | three meter cards always on screen | a **Stats** panel (signal, processing order, GPU time per stage, frame pacing), plus an fps chip in the top row |
+| Top row | seek bar, speed, subtitles, playlist | source switcher, LIVE / FROZEN, fps, sound, screenshot, record, share (virtual camera, instant replay), Focus, fullscreen |
+| Settings | 220 px side menu | category chips over one centred column |
+| Dialogs | centred pop-ups | drawers that slide in from the right |
 | Fullscreen bar | media-player bar | live bar: status, freeze, audio, volume, screenshot, record, effects panel, controller, lock |
 
 Removed outright: the node editor, export page, playlist, file / network / screen / PC sources,
@@ -41,15 +46,16 @@ Xbox streaming as a source, subtitle and live-translation settings, sponsor and 
 and the GTA-themed artwork. (The Xbox *controller* host picker stays, because the controller panel
 uses it with a capture card.)
 
-Every effect the list-mode inspector offered is still in the Live page, in five tabs:
-Quality, Frame Gen, Color, Audio and Display.
+Every effect Veyra's list mode offered is still there, each with its full set of controls:
+Upscale, Denoise, Anti-alias, AI detail (NR layers, stabiliser, inference reuse, protected areas),
+HDR, Frame gen, Color, Face, Sound, Display and Stats. "Reset all effects" now asks first.
 
 ## Files
 
-- `qml/Veyra/` is the whole interface. New files are `TitleBar.qml`, `SourceCard.qml`,
-  `LiveBar.qml` and `logo-mark.svg`. `Main.qml`, `HomePage.qml`, `Theme.qml`, `FullscreenBar.qml`,
-  `VBackdrop.qml` and `VAccentFill.qml` are rewritten. `ProPage.qml`, `SettingsPage.qml` and
-  `DialogHost.qml` are trimmed.
+- `qml/Veyra/` is the whole interface. New files are `NavRail.qml`, `TitleBar.qml`,
+  `SourceCard.qml`, `LiveBar.qml` and `logo-mark.svg`. `Main.qml`, `HomePage.qml`, `ProPage.qml`
+  (layout), `Theme.qml`, `DialogLayer.qml`, `FullscreenBar.qml`, `VBackdrop.qml` and
+  `VAccentFill.qml` are rewritten. `SettingsPage.qml` and `DialogHost.qml` are trimmed and restyled.
 - `src/ui/bridge/Preferences.cpp` accepts the new accent names and saves the `liveFocus` switch.
 
 ## Trying it on an official build (no compiler needed)
@@ -62,7 +68,7 @@ official **portable** Veyra 2.2.3:
 3. Copy this repository's `qml\Veyra` folder in its place.
 4. Run `veyra_qml_ui.exe`.
 
-Without the C++ patch, the official build cannot save the new accent colours (blue, teal, violet)
+Without the C++ patch, the official build cannot save the new accent colours (lime, blue, teal, violet)
 or the Focus switch. The interface keeps them for the session and falls back to the default on the
 next launch. Orange / amber and white are saved as before. Veyra's own updater replaces the
 interface with the official one when it updates.
@@ -86,8 +92,8 @@ The CI workflow builds only `veyra_qml_ui` and stages a portable folder, so it i
 ## Testing done
 
 The interface was loaded on an official Veyra 2.2.1 NVIDIA runtime with a private data directory.
-The Sources, Live and Settings pages and the capture-card and PS5 dialogs opened without errors
-from the new files. Messages about missing bridge properties come from the 2.2.1 engine being
+Home, Play (with the Upscale, Frame gen, Color and Stats panels open), Settings and the
+capture-card dialog drawer opened without errors from the new files, at 1280 × 800 and 1024 × 680. Messages about missing bridge properties come from the 2.2.1 engine being
 older than this source and also occur with the original interface. A live capture-card or PS5
 session, and the fullscreen bar during one, have **not** been tested yet.
 

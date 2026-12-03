@@ -100,3 +100,4 @@ ManagePresetsDialog 1.0 ManagePresetsDialog.qml
 TitleBar 1.0 TitleBar.qml
 LiveBar 1.0 LiveBar.qml
 SourceCard 1.0 SourceCard.qml
+NavRail 1.0 NavRail.qml

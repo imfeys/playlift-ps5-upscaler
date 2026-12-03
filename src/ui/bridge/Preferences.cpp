@@ -386,8 +386,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = v;
     } else if (key == QLatin1String("accent")) {
         const QString v = value.toString();
-        // Veyra Capture accents (qml/Veyra/Theme.qml); "orange" is kept for old settings.
-        static const QStringList accents{"blue", "teal", "violet", "amber", "orange", "white"};
+        // PlayLift accents (qml/Veyra/Theme.qml); "orange" is kept for old settings.
+        static const QStringList accents{"lime", "blue", "teal", "violet", "amber", "orange", "white"};
         if (!accents.contains(v)) return false;
         stored = v;
     } else if (key == QLatin1String("backdrop")) {

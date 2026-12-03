@@ -1,7 +1,7 @@
 // Design tokens for PlayLift.
 //
-// One neutral "graphite" palette: flat surfaces, hairline borders, a single accent
-// colour and no gradients, glows or backdrop art. Everything else in the interface
+// PlayLift "midnight": deep navy surfaces, soft rounded cards, one bright accent
+// (lime by default) and no gradients, glows or backdrop art. Everything else in the interface
 // reads its colours, radii, type and motion from here, so this file is the design.
 //
 // Compatibility: older components still ask for paletteName / dusk / shade() /
@@ -12,21 +12,21 @@ import QtQuick
 
 QtObject {
     // --- palette (kept for old bindings; there is only one) --------------------
-    property string paletteName: "graphite"
+    property string paletteName: "midnight"
     readonly property bool dusk: false
 
     // --- surfaces ---------------------------------------------------------------
-    readonly property color bgOuter: "#0D0E11"     // window
-    readonly property color bgMid: "#111216"
-    readonly property color bgInner: "#15161B"
-    readonly property color sidebar: "#0A0B0D"     // title bar / navigation
-    readonly property color card: "#15161A"
-    readonly property color card2: "#1B1C21"
-    readonly property color card3: "#25272D"
-    readonly property color popover: "#1C1D22"
-    readonly property color dialog: "#16171B"
-    readonly property color stroke: Qt.rgba(1, 1, 1, 0.07)
-    readonly property color stroke2: Qt.rgba(1, 1, 1, 0.12)
+    readonly property color bgOuter: "#0B0F19"     // window
+    readonly property color bgMid: "#0E1320"
+    readonly property color bgInner: "#111726"
+    readonly property color sidebar: "#080B13"     // navigation rail / top bar
+    readonly property color card: "#121A2A"
+    readonly property color card2: "#182236"
+    readonly property color card3: "#212D45"
+    readonly property color popover: "#1A2438"
+    readonly property color dialog: "#101727"
+    readonly property color stroke: Qt.rgba(0.6, 0.72, 1, 0.08)
+    readonly property color stroke2: Qt.rgba(0.6, 0.72, 1, 0.14)
     readonly property color videoBlack: "#000000"
     // Old components spell out dark neutrals; they come back unchanged.
     function shade(r, g, b, a) {
@@ -34,16 +34,17 @@ QtObject {
     }
 
     // --- text -------------------------------------------------------------------
-    readonly property color t1: "#ECEDF0"
-    readonly property color t2: Qt.rgba(0.925, 0.929, 0.941, 0.66)
-    readonly property color t3: Qt.rgba(0.925, 0.929, 0.941, 0.42)
+    readonly property color t1: "#EEF2FA"
+    readonly property color t2: Qt.rgba(0.88, 0.91, 0.97, 0.70)
+    readonly property color t3: Qt.rgba(0.80, 0.85, 0.95, 0.46)
 
     // --- accent -------------------------------------------------------------------
     // Settings -> Appearance -> Accent. "orange" is the old default key and maps to amber.
-    property string accentName: "blue"
+    property string accentName: "lime"
     // True when the accent was picked but the runtime could not save it.
     property bool accentSession: false
     readonly property var accents: ({
+        "lime":   { c: "#B4F34D", ink: "#0E1A00" },
         "blue":   { c: "#4C8DFF", ink: "#FFFFFF" },
         "teal":   { c: "#2EC4A6", ink: "#03201B" },
         "violet": { c: "#8E7CFF", ink: "#FFFFFF" },
@@ -51,7 +52,7 @@ QtObject {
         "orange": { c: "#F2A93B", ink: "#1E1302" },
         "white":  { c: "#ECEDF0", ink: "#0D0E11" }
     })
-    readonly property var accentSpec: accents[accentName] || accents["blue"]
+    readonly property var accentSpec: accents[accentName] || accents["lime"]
     readonly property bool accentWhite: accentName === "white"
     readonly property color accent: accentSpec.c
     readonly property color accentInk: accentSpec.ink
@@ -90,10 +91,11 @@ QtObject {
 
     // --- geometry ---------------------------------------------------------------
     // The video surface is never rounded: rounding would crop the picture.
-    readonly property int rWindow: 8
-    readonly property int rCard: 10
-    readonly property int rCtl: 7
-    readonly property int titleBarHeight: 40
+    readonly property int rWindow: 12
+    readonly property int rCard: 16
+    readonly property int rCtl: 10
+    readonly property int titleBarHeight: 48
+    readonly property int railWidth: 84
 
     // --- motion -----------------------------------------------------------------
     // Short and calm. easing.bezierCurve takes whole cubic segments of six numbers
@@ -120,18 +122,18 @@ QtObject {
     readonly property var axesMedium: ({ "wght": 500 })
     readonly property string fontMono: "Consolas"
     readonly property real fsEyebrow: 11
-    readonly property real fsSmall: 11.5
-    readonly property real fsBody: 12.5
-    readonly property real fsH3: 14
-    readonly property real fsH2: 17
-    readonly property real fsH1: 24
+    readonly property real fsSmall: 12
+    readonly property real fsBody: 13
+    readonly property real fsH3: 15
+    readonly property real fsH2: 18
+    readonly property real fsH1: 30
 
     // --- component metrics --------------------------------------------------------
-    readonly property int ctlHeight: 30
-    readonly property int rowMinHeight: 36
-    readonly property int switchWidth: 32
-    readonly property int switchHeight: 18
-    readonly property int switchKnob: 12
+    readonly property int ctlHeight: 34
+    readonly property int rowMinHeight: 40
+    readonly property int switchWidth: 38
+    readonly property int switchHeight: 22
+    readonly property int switchKnob: 16
     readonly property int sliderKnob: 12
     readonly property int tagHeight: 20
     readonly property int dialogWidth: 640

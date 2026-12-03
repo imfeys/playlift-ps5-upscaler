@@ -1,4 +1,5 @@
-// Shared dialog presentation; extracted without changing geometry or motion.
+// Shared dialog presentation: a drawer that slides in from the right edge and runs
+// the full height of the window, with the title on top and the actions at the foot.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -30,10 +31,10 @@ Rectangle {
     // Which dialog key shows this layer.
     property string key: ""
     readonly property bool shown: key.length > 0 && dialogHost.dialog === key
-    // M17: .dlg scale .9 -> 1 and translate 0 14px -> 0 over .55s --spring inside the
-    // scrim's .2s fade; closing runs the same back while the scrim fades out.
+    // Slides in 48px from the right while the scrim fades; closing runs it back.
+    // motionS stays for the host, which mirrors it into dialogHost.motionScale.
     property real motionS: 0.9
-    property real motionDy: 14
+    property real motionDy: 48
     onShownChanged: {
         if (instantTransition) {
             enterAnim.stop()
@@ -43,7 +44,7 @@ Rectangle {
             if (shown) dialogHost.motionScale = 1
         } else if (shown) {
             motionS = 0.9
-            motionDy = 14
+            motionDy = 48
             enterAnim.restart()
         } else {
             exitAnim.restart()
@@ -57,8 +58,8 @@ Rectangle {
     }
     ParallelAnimation {
         id: exitAnim
-        NumberAnimation { target: dlg; property: "motionS"; to: 0.9; duration: Theme.d(550); easing.bezierCurve: Theme.spring }
-        NumberAnimation { target: dlg; property: "motionDy"; to: 14; duration: Theme.d(550); easing.bezierCurve: Theme.spring }
+        NumberAnimation { target: dlg; property: "motionS"; to: 0.9; duration: Theme.d(300); easing.bezierCurve: Theme.easeOut }
+        NumberAnimation { target: dlg; property: "motionDy"; to: 48; duration: Theme.d(300); easing.bezierCurve: Theme.easeOut }
     }
     opacity: shown ? 1 : 0
     visible: opacity > 0
@@ -72,31 +73,24 @@ Rectangle {
         enabled: !dlg.instantTransition
         NumberAnimation { duration: Theme.d(200) }
     }
-    transform: [
-        Scale { origin.x: dlg.width / 2; origin.y: dlg.height / 2; xScale: dlg.motionS; yScale: dlg.motionS },
-        Translate { y: dlg.motionDy }
-    ]
+    transform: Translate { x: dlg.motionDy }
     // Cut out of the native video window (main.cpp syncVideoCovers). The flag,
     // not the objectName: each dialog below names itself for tests.
     objectName: "videoCover"
     readonly property bool videoCover: true
-    property real coverRadius: 16
+    property real coverRadius: 20
 
-    // Centred by position, not anchors: the parent is null while closed.
-    x: Math.round((dialogHost.width - width) / 2)
-    y: Math.round((dialogHost.height - height) / 2)
-    width: Math.max(1, Math.min(dialogWidth, dialogHost.width - 24))
-    // Never taller than the window: the body scrolls instead of the panel
-    // being cut off at the top and bottom of a small window.
-    // Header and footer each carry 16px margins top and bottom (64 in all); the
-    // old +40 left every body 24px short, so short dialogs hid their last row.
-    implicitHeight: Math.min(720, dialogHost.height - 24,
-                             header.implicitHeight + bodyScroll.contentHeight + footer.implicitHeight + 64)
+    // Placed by position, not anchors: the parent is null while closed.
+    // A drawer on the right edge, inset 10px, the full height of the window.
+    x: Math.round(dialogHost.width - width - 10)
+    y: 10
+    width: Math.max(1, Math.min(dialogWidth + 40, dialogHost.width - 20))
+    implicitHeight: dialogHost.height - 20
     height: implicitHeight
     // Swallow presses on the panel itself so they never reach the scrim
     // below (a passive tap on a control used to close the whole dialog).
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: -1 }
-    radius: 16
+    radius: 20
     color: Theme.dialog
     border.width: 1
     border.color: Theme.stroke2
@@ -108,12 +102,13 @@ Rectangle {
         RowLayout {
             id: header
             Layout.fillWidth: true
-            Layout.margins: 16
-            spacing: 12
+            Layout.margins: 20
+            Layout.bottomMargin: 14
+            spacing: 14
             Rectangle {
-                implicitWidth: 34; implicitHeight: 34; radius: 10
-                color: Qt.rgba(1, 1, 1, 0.06)
-                VIcon { anchors.centerIn: parent; name: dlg.glyph }
+                implicitWidth: 44; implicitHeight: 44; radius: 14
+                color: Theme.accentSoft
+                VIcon { anchors.centerIn: parent; name: dlg.glyph; size: 20; color: Theme.accent }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -143,6 +138,7 @@ Rectangle {
             VButton { icon: true; iconName: "x"; ghost: true; onClicked: dialogHost.close() }
         }
 
+        Rectangle { Layout.fillWidth: true; Layout.bottomMargin: 10; implicitHeight: 1; color: Theme.stroke }
         Flickable {
             id: bodyScroll
             Layout.fillWidth: true
@@ -166,10 +162,13 @@ Rectangle {
             }
         }
 
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.stroke }
         RowLayout {
             id: footer
             Layout.fillWidth: true
             Layout.margins: 16
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
             spacing: 8
             Text {
                 objectName: "dialog-foot"

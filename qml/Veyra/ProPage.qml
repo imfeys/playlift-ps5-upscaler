@@ -1,13 +1,12 @@
-// 专业模式 · 列表视图, rebuilt from the design (pages-pro.js + pages.css .pro).
+// Play: the picture, the effects dock under it, and one effect's panel at a time.
 //
-// The design's grid: 1fr | 376px columns, rows auto | 1fr | auto, gap 10,
-// padding 14. The inspector spans rows 2-3 on the right; the three meters sit
-// under the video with room for the active rate-policy explanation.
+//   [source ▾] [● LIVE]                          [fps] [sound] [shot] [rec] [share] [focus] [full]
+//   ┌──────────────────────────── picture ─────────────────────────┐ ┌─ panel ─┐
+//   └──────────────────────────────────────────────────────────────┘ │ effect  │
+//   [Look ▾] [Upscale] [Denoise] [Edges] [AI detail] [HDR] [Motion] …   └─────────┘
 //
-// The chain order is fixed (SR → NR layers → protect → HDR → 补帧) and is NOT
-// reorderable here: the user's reason was that dragging breaks the pipeline for
-// beginners. Node mode is where free arrangement lives, and it is a separate page
-// reached through the view toggle (which confirms first, per the design).
+// Every effect keeps its full set of controls; they live in the panel a tile opens.
+// The processing order is fixed (SR → NR layers → protect → HDR → frame generation).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
@@ -26,31 +25,6 @@ VPage {
     // to the left of the picture, cut out of the native video window.
     property bool overlay: false
     property bool onboardingActive: false
-    property bool playlistActionEnabled: true
-    function saveOnboardingView() {
-        return { tab: tab, scroll: inspFlick.contentY, fgOpen: fgCard.open,
-                 flowOpen: fgFlowGroup.expanded }
-    }
-    function restoreOnboardingView(view) {
-        fgCard.open = view.fgOpen
-        fgFlowGroup.expanded = view.flowOpen
-        tab = view.tab
-        inspFlick.contentY = view.scroll
-    }
-    function showOnboardingStep(step) {
-        const changedTab = tab !== step.tab
-        tab = step.tab
-        if (step.target === "fg" || step.target === "dedup") fgCard.open = true
-        if (step.target === "dedup") fgFlowGroup.expanded = true
-        if (changedTab || step.target === "fg") inspFlick.contentY = inspFlick.originY
-    }
-    function onboardingTarget(key) {
-        if (key === "fg") return { item: insp }
-        if (key === "timing") return { item: meters }
-        const items = { "sr": srCard.headerItem, "nr": nrStage.headerItem,
-                        "hdr": hdrCard.headerItem, "dedup": dedupRow }
-        return { item: items[key], viewport: inspFlick }
-    }
     readonly property bool hdrMeterObserved: visible && tab === "display" && displayCol.hdrMeterObserved
     onHdrMeterObservedChanged: veyra.observeHdrCoverage(hdrMeterObserved)
     function overlayContains(x, y) {
@@ -86,9 +60,9 @@ VPage {
             ++i
         }
     }
-    onTabChanged: Qt.callLater(() => stagger(tab === "quality" ? qualityCol : tab === "fg" ? fgCol
-                                           : tab === "color" ? colourPanel.sectionColumn
-                                           : tab === "audio" ? audioCol : displayCol, 30, 460, 10))
+    onTabChanged: Qt.callLater(() => stagger(tab === "fg" ? fgCol : tab === "color" ? colourPanel.sectionColumn
+                                           : tab === "audio" ? audioCol : tab === "display" ? displayCol
+                                           : tab === "stats" ? statsCol : null, 30, 460, 10))
 
     // M30: the NR layer card that was just added pops in; the number is reset
     // shortly after so a later rebuild of the list does not pop it again.
@@ -98,8 +72,10 @@ VPage {
     function markPop(number) { popLayer = number; popReset.restart() }
     function markBeautyPop(number) { popBeauty = number; popReset.restart() }
 
-    // Design's st.tab: quality / fg / color / audio / display.
-    property string tab: "quality"
+    // The open panel: one of the sections' keys below, or "" for none.
+    property string tab: ""
+    // The fullscreen quick panel always shows a panel.
+    onOverlayChanged: if (overlay && tab === "") tab = "upscale"
     property int selectedEffect: -1
     // The list cards in processing order. Smart SR runs anti-aliasing behind the
     // SR / NR / beauty group instead of in front of SR (compileChainExecutionPlan).
@@ -112,32 +88,26 @@ VPage {
         if (at < 0) at = rest.length
         return rest.slice(0, at).concat(chain.filter(n => n.type === "aa"), rest.slice(at))
     }
-    // 处理顺序 "点击定位": switch to the chip's tab, open its card and scroll
-    // the inspector so the card sits at the top.
+    // A processing-order chip (Stats): open that effect's panel at its card.
     function locateNode(chip) {
         selectedEffect = chip.index
+        const keys = { "frame-generation": "fg", "color": "color", "sr": "upscale", "aa": "edges",
+                       "video-denoise": "denoise", "video-hdr": "hdr", "protection": "enhance",
+                       "nr": "enhance", "beauty": "face" }
+        tab = keys[chip.type] || "upscale"
         let target = ""
-        if (chip.type === "frame-generation") { tab = "fg"; target = "list-fg-group" }
-        else if (chip.type === "color") { tab = "color"; target = "" }
-        else {
-            tab = "quality"
-            if (chip.type === "sr") target = "list-sr"
-            else if (chip.type === "aa") target = "list-anti-alias"
-            else if (chip.type === "video-denoise") target = "list-video-denoise"
-            else if (chip.type === "video-hdr") target = "list-video-hdr"
-            else if (chip.type === "protection") { nrStage.open = true; target = "list-global-protection" }
-            else if (chip.type === "beauty") {
-                beautyStage.open = true
-                let ordinal = 0
-                for (const n of veyra.chain) { if (n.type === "beauty") ++ordinal; if (n.index === chip.index) break }
-                target = "beauty-card-" + ordinal
-            }
-            else if (chip.type === "nr") {
-                nrStage.open = true
-                let ordinal = 0
-                for (const n of veyra.chain) { if (n.type === "nr") ++ordinal; if (n.index === chip.index) break }
-                target = "nr-card-" + ordinal
-            }
+        if (chip.type === "protection") { nrStage.open = true; target = "list-global-protection" }
+        else if (chip.type === "beauty") {
+            beautyStage.open = true
+            let ordinal = 0
+            for (const n of veyra.chain) { if (n.type === "beauty") ++ordinal; if (n.index === chip.index) break }
+            target = "beauty-card-" + ordinal
+        }
+        else if (chip.type === "nr") {
+            nrStage.open = true
+            let ordinal = 0
+            for (const n of veyra.chain) { if (n.type === "nr") ++ordinal; if (n.index === chip.index) break }
+            target = "nr-card-" + ordinal
         }
         Qt.callLater(() => {
             const find = item => {
@@ -291,180 +261,445 @@ VPage {
     // .addlayer: the dashed button at the bottom of a layered stage (NR, beauty).
     component AddLayerButton: ProAddLayerButton {}
 
-    // Source and output belong together; the transport stays clear for seeking.
+    // --- layout ------------------------------------------------------------------
+    // The picture is the page. Under it sits the effects dock, one tile per effect; a
+    // tile opens that effect's panel on the right, which pushes the picture over rather
+    // than covering it (the picture is a native window). Focus hides dock and panel.
+    // One geometry contract for this layout and Main's native video window, computed
+    // from numbers rather than laid-out children so it holds on the first frame.
+    readonly property real pad: 16
+    // Saved as the "liveFocus" preference where the runtime knows it; an older runtime
+    // refuses the key, and the choice then lasts for this session only.
+    property bool focusChoice: veyra.preferences.liveFocus === true
+    function setFocusMode(on) { focusChoice = on; veyra.setPreference("liveFocus", on) }
+    readonly property bool focusMode: focusChoice && !root.overlay
+    readonly property bool sheetShown: !root.focusMode && root.tab !== ""
+    readonly property real sheetWidth: Math.round(Math.max(360, Math.min(440, root.width * 0.33)))
+    readonly property real dockHeight: 96
+    readonly property bool dockShown: !root.focusMode
+    readonly property real videoColumnWidth: Math.max(1, root.width - root.pad * 2 - (root.sheetShown ? root.sheetWidth + 14 : 0))
+    readonly property real videoTop: root.pad + head.height + 12
+    readonly property real videoCardHeight: Math.max(1, root.height - root.videoTop - root.pad - (root.dockShown ? root.dockHeight + 14 : 0))
+    readonly property rect videoViewport: Qt.rect(root.pad, root.videoTop, root.videoColumnWidth, root.videoCardHeight)
+
+    // The effects, in dock order. key is also the panel (tab) id.
+    readonly property var sections: [
+        { key: "upscale", name: qsTr("Upscale"), icon: "sparkles", hue: "#7AA2FF",
+          about: qsTr("Rebuilds the picture at a higher resolution with AI super resolution.") },
+        { key: "denoise", name: qsTr("Denoise"), icon: "eye", hue: "#5FD3BC",
+          about: qsTr("Removes compression noise and grain from the stream or capture.") },
+        { key: "edges", name: qsTr("Anti-alias"), icon: "type", hue: "#7FD4FF",
+          about: qsTr("Anti-aliasing at source size, before upscaling, so jagged edges are not enlarged.") },
+        { key: "enhance", name: qsTr("AI detail"), icon: "wand", hue: "#B4F34D",
+          about: qsTr("NR restoration layers for clearer detail. Experimental; each layer has its own settings.") },
+        { key: "hdr", name: qsTr("HDR"), icon: "sun", hue: "#F3A6E8",
+          about: qsTr("Turns an SDR picture into HDR on an HDR display (RTX Video HDR).") },
+        { key: "fg", name: qsTr("Frame gen"), icon: "layers", hue: "#4FE39A",
+          about: qsTr("Frame generation adds frames between the real ones. It always runs after the other effects.") },
+        { key: "color", name: qsTr("Color"), icon: "palette", hue: "#FFC46B",
+          about: qsTr("Color correction: wheels, curves, LUTs and looks.") },
+        { key: "face", name: qsTr("Face"), icon: "heart", hue: "#FF8FBF",
+          about: qsTr("Face restore and skin smoothing, mainly for camera sources. Experimental.") },
+        { key: "audio", name: qsTr("Sound"), icon: "vol", hue: "#9DB4FF", tool: true,
+          about: qsTr("Volume, monitoring on this PC, audio sync and tracks.") },
+        { key: "display", name: qsTr("Display"), icon: "monitor", hue: "#9DB4FF", tool: true,
+          about: qsTr("Before / after compare, aspect and ultrawide scaling, HDR output and the HDR brightness curve.") },
+        { key: "stats", name: qsTr("Stats"), icon: "gauge", hue: "#9DB4FF", tool: true,
+          about: qsTr("Signal, processing order, GPU time per stage and frame pacing.") }
+    ]
+    readonly property var effectSections: sections.filter(s => !s.tool)
+    readonly property var toolSections: sections.filter(s => s.tool)
+    function section(key) { return sections.find(s => s.key === key) || sections[0] }
+    readonly property bool qualityTab: ["upscale", "denoise", "edges", "enhance", "hdr", "face"].indexOf(tab) >= 0
+    function toggleSheet(key) { tab = tab === key ? "" : key }
+
+    // A tile's switch and status line, read from the values the panels edit.
+    function tileSwitchable(key) { return ["upscale", "denoise", "edges", "enhance", "hdr", "fg", "color", "face"].indexOf(key) >= 0 }
+    function tileOn(key) {
+        switch (key) {
+        case "upscale": return !!veyra.srEnabled
+        case "denoise": return !!veyra.videoDenoiseEnabled
+        case "edges": return !!veyra.antiAliasEnabled
+        case "enhance": return !!veyra.nrAnyEnabled
+        case "hdr": return !!veyra.videoHdr
+        case "fg": return !!veyra.fgEnabled
+        case "color": return !!veyra.colorEnabled
+        case "face": return !!veyra.beautyAnyEnabled
+        }
+        return false
+    }
+    function tileAvailable(key) {
+        switch (key) {
+        case "upscale": return Support.available(veyra, "sr")
+        case "hdr": return Support.available(veyra, "video-hdr")
+        case "fg": return Support.available(veyra, "frame-generation")
+        case "enhance": return veyra.nrLayers.length > 0 && Support.available(veyra, "nr")
+        case "face": return veyra.beautyLayers.length > 0
+        }
+        return true
+    }
+    function setTile(key, on) {
+        switch (key) {
+        case "upscale": veyra.srEnabled = on; break
+        case "denoise": veyra.videoDenoiseEnabled = on; break
+        case "edges": veyra.antiAliasEnabled = on; break
+        case "enhance": veyra.setAllNrEnabled(on); break
+        case "hdr": veyra.videoHdr = on; break
+        case "fg": veyra.fgEnabled = on; break
+        case "color": veyra.colorEnabled = on; break
+        case "face": veyra.setAllBeautyEnabled(on); break
+        }
+    }
+    function tileStatus(key) {
+        switch (key) {
+        case "upscale":
+            if (!Support.available(veyra, "sr")) return Support.reason(veyra, "sr")
+            return veyra.srEnabled ? qsTr("To %1").arg(veyra.srTargetLabel) : qsTr("Off")
+        case "denoise": return veyra.videoDenoiseEnabled ? qsTr("On") : qsTr("Off")
+        case "edges": return veyra.antiAliasEnabled ? (veyra.antiAliasParams.summary || qsTr("On")) : qsTr("Off")
+        case "enhance":
+            if (veyra.nrLayers.length === 0) return qsTr("Add a layer")
+            return veyra.nrAnyEnabled ? qsTr("%n layer(s)", "", veyra.nrLayers.length) : qsTr("Off")
+        case "hdr":
+            if (!Support.available(veyra, "video-hdr")) return Support.reason(veyra, "video-hdr")
+            return veyra.videoHdr ? qsTr("On") : qsTr("Off")
+        case "fg":
+            if (!Support.available(veyra, "frame-generation")) return Support.reason(veyra, "frame-generation")
+            return veyra.fgEnabled ? veyra.fgMultiplier + "X" : qsTr("Off")
+        case "color": return veyra.colorEnabled ? qsTr("On") : qsTr("Off")
+        case "face":
+            if (veyra.beautyLayers.length === 0) return qsTr("Add a layer")
+            return veyra.beautyAnyEnabled ? qsTr("On") : qsTr("Off")
+        case "audio": return Math.round(veyra.volume * 100) + "%"
+        case "display": return veyra.outputSummary.length > 0 ? veyra.outputSummary.replace("x", "×") : qsTr("Picture & HDR")
+        case "stats": return veyra.hasSource && veyra.submitFpsKnown ? veyra.submitFps.toFixed(0) + " fps" : qsTr("No signal")
+        }
+        return ""
+    }
+
+    // A square tool button in the top row.
+    component HeadIcon: Item {
+        id: hi
+        property string glyph: ""
+        property string tip: ""
+        property bool on: false
+        property color onColor: Theme.accent
+        signal tapped()
+        implicitWidth: 38; implicitHeight: 38
+        opacity: enabled ? 1 : 0.4
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: hi.on ? Qt.rgba(hi.onColor.r, hi.onColor.g, hi.onColor.b, 0.16)
+                 : hiHover.hovered ? Theme.card3 : Theme.card2
+            border.width: 1
+            border.color: hi.on ? Qt.rgba(hi.onColor.r, hi.onColor.g, hi.onColor.b, 0.5) : Theme.stroke
+            Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+        }
+        VIcon {
+            anchors.centerIn: parent
+            name: hi.glyph
+            size: 17
+            color: hi.on ? hi.onColor : hiHover.hovered ? Theme.t1 : Theme.t2
+        }
+        HoverHandler { id: hiHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: hi.tapped() }
+        ToolTip.visible: hiHover.hovered && tip.length > 0
+        ToolTip.delay: 400
+        ToolTip.text: tip
+    }
+
+    // One effect in the dock: icon, switch, name and what it is doing now.
+    // A tap opens (or closes) its panel; the switch turns the effect on and off.
+    component EffectTile: Rectangle {
+        id: tile
+        required property var modelData
+        readonly property string key: modelData.key
+        readonly property bool current: root.tab === key
+        readonly property bool switchable: root.tileSwitchable(key)
+        readonly property bool on: root.tileOn(key)
+        readonly property color hue: modelData.hue
+        objectName: "tile-" + key
+        width: tileScroll.tileWidth
+        // Room for the scroll bar when the dock has to scroll.
+        height: tileScroll.height - (tileScroll.interactive ? 10 : 0)
+        radius: 16
+        color: current ? Theme.card3 : tileHover.hovered ? Theme.card2 : Theme.card
+        border.width: current ? 2 : 1
+        border.color: current ? Theme.accent : on ? Qt.rgba(hue.r, hue.g, hue.b, 0.4) : Theme.stroke
+        Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+        HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.toggleSheet(tile.key) }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 1
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Rectangle {
+                    implicitWidth: 30; implicitHeight: 30; radius: 10
+                    color: tile.on || !tile.switchable ? Qt.rgba(tile.hue.r, tile.hue.g, tile.hue.b, 0.16) : Qt.rgba(1, 1, 1, 0.05)
+                    VIcon {
+                        anchors.centerIn: parent
+                        name: tile.modelData.icon
+                        size: 16
+                        color: tile.on || !tile.switchable ? tile.hue : Theme.t3
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                VSwitch {
+                    objectName: "tile-switch-" + tile.key
+                    visible: tile.switchable
+                    checked: tile.on
+                    enabled: root.tileAvailable(tile.key)
+                    opacity: enabled ? 1 : 0.35
+                    onToggled: on => root.setTile(tile.key, on)
+                }
+            }
+            Item { Layout.fillHeight: true }
+            Text {
+                Layout.fillWidth: true
+                text: tile.modelData.name
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.tileStatus(tile.key)
+                color: tile.on ? Theme.t2 : Theme.t3
+                font.family: Theme.fontUi
+                font.pixelSize: 11
+                elide: Text.ElideRight
+            }
+        }
+        ToolTip.visible: tileHover.hovered
+        ToolTip.delay: 700
+        ToolTip.text: tile.modelData.about
+    }
+
+    // --- top row: the source, live state and the tools -------------------------------
     Item {
         id: head
         objectName: "pro-header"
         visible: !root.overlay
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 14
-        readonly property bool compactActions: width < 850
-        readonly property bool compact: width < 972 || width - headActions.implicitWidth < 320
-        height: compact ? 72 : 32
+        x: root.pad
+        y: root.pad
+        width: root.width - root.pad * 2
+        height: 44
+        readonly property bool compactActions: width < 1000
 
         RowLayout {
             id: sourceInfo
             objectName: "pro-source-info"
             anchors.left: parent.left
-            anchors.top: parent.top
-            width: head.compact ? head.width : Math.max(0, head.width - actionViewport.width - 16)
-            height: 32
-            spacing: 8
-            readonly property real loadingSpace: sourceLoading.visible ? sourceLoading.implicitWidth + spacing : 0
-            // The source button uses 68 px for its two icons and padding.
-            readonly property real titleAndFormatSpace: width - 68 - spacing * (formatTag.visible ? 2 : 1)
-                - loadingSpace - (outputTag.visible ? outputTag.implicitWidth + spacing : 0)
-            readonly property real formatLimit: Math.max(40, titleAndFormatSpace - 32)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, head.width - actionRow.implicitWidth - 16)
+            spacing: 10
 
-            // pages-pro.js data-srcbtn: what is playing, with a chevron for the menu.
-            VButton {
+            Rectangle {
                 id: sourceBtn
                 objectName: "pro-source-button"
-                iconName: veyra.sourceKind === "ps5" ? "gamepad" : "video"
-                text: veyra.sourceTitle.length > 0 ? veyra.sourceTitle : qsTr("No source")
-                tip: text
-                maxTextWidth: sourceLoading.visible
-                    ? Math.max(32, Math.min(260, sourceInfo.titleAndFormatSpace
-                        - (formatTag.visible ? Math.min(formatTag.implicitWidth, sourceInfo.formatLimit) : 0)))
-                    : Math.max(64, Math.min(260, sourceInfo.width - formatTag.implicitWidth
-                                           - (outputTag.visible ? outputTag.implicitWidth + 8 : 0) - 74))
-                trailingIcon: "down"
-                onClicked: sourceMenu.openAt(this, "down")
+                Layout.preferredWidth: srcRow.implicitWidth + 20
+                Layout.maximumWidth: Math.max(150, sourceInfo.width - (liveChip.visible ? liveChip.implicitWidth + 10 : 0)
+                                                   - (sourceLoading.visible ? sourceLoading.implicitWidth + 10 : 0))
+                implicitHeight: 44
+                radius: 22
+                color: srcHover.hovered ? Theme.card3 : Theme.card2
+                border.width: 1
+                border.color: Theme.stroke
+                Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+                RowLayout {
+                    id: srcRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: 14
+                    spacing: 10
+                    Rectangle {
+                        implicitWidth: 32; implicitHeight: 32; radius: 16
+                        color: Theme.accentSoft
+                        VIcon {
+                            anchors.centerIn: parent
+                            name: veyra.sourceKind === "ps5" ? "gamepad" : "video"
+                            size: 16
+                            color: Theme.accent
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 0
+                        Text {
+                            Layout.fillWidth: true
+                            text: veyra.hasSource
+                                  ? (veyra.sourceTitle.length > 0 ? veyra.sourceTitle
+                                     : veyra.sourceKind === "ps5" ? qsTr("PS5 Remote Play") : qsTr("Capture card"))
+                                  : qsTr("No source")
+                            color: Theme.t1
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            id: formatTag
+                            objectName: "pro-format-tag"
+                            Layout.fillWidth: true
+                            text: veyra.sourceFormatText.length > 0 ? veyra.sourceFormatText
+                                  : veyra.hasSource ? "" : qsTr("Pick capture card or PS5")
+                            visible: text.length > 0
+                            color: Theme.t3
+                            font.family: Theme.fontUi
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+                    VIcon { name: "down"; size: 13; color: Theme.t3 }
+                }
+                HoverHandler { id: srcHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: sourceMenu.openAt(sourceBtn, "down") }
+                ToolTip.visible: srcHover.hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Switch source")
             }
-            // "1080p60 · YUY2 · SDR": reported values only.
-            VTag {
-                id: formatTag
-                objectName: "pro-format-tag"
-                text: veyra.sourceFormatText.length > 0 ? veyra.sourceFormatText : qsTr("未打开")
-                visible: veyra.openingSource !== true || veyra.sourceFormatText.length > 0
-                Layout.maximumWidth: sourceLoading.visible ? sourceInfo.formatLimit : Infinity
-                elideText: sourceLoading.visible
-                ToolTip.visible: formatHover.hovered && width < implicitWidth
-                ToolTip.text: text
-                HoverHandler { id: formatHover }
+
+            // LIVE / FROZEN: a tap freezes the preview (the session keeps running).
+            Rectangle {
+                id: liveChip
+                objectName: "pro-pause"
+                visible: veyra.hasSource
+                implicitWidth: liveRow.implicitWidth + 24
+                implicitHeight: 30
+                radius: 15
+                color: veyra.paused ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.16)
+                Row {
+                    id: liveRow
+                    anchors.centerIn: parent
+                    spacing: 7
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7; height: 7; radius: 3.5
+                        color: veyra.paused ? Theme.t3 : Theme.err
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: veyra.paused ? qsTr("FROZEN") : qsTr("LIVE")
+                        color: veyra.paused ? Theme.t2 : "#FFB4B4"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.8
+                    }
+                    VIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: veyra.paused ? "play" : "pause"
+                        size: 12
+                        color: veyra.paused ? Theme.t2 : "#FFB4B4"
+                    }
+                }
+                HoverHandler { id: liveHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: veyra.togglePlayPause() }
+                ToolTip.visible: liveHover.hovered
+                ToolTip.delay: 400
+                ToolTip.text: veyra.paused ? qsTr("Resume preview") : qsTr("Freeze preview (the session keeps running)")
             }
-            Item {
+
+            Row {
                 id: sourceLoading
                 objectName: "pro-source-loading"
                 visible: veyra.openingSource === true || veyra.captureEnhancementLoading === true
-                Layout.alignment: Qt.AlignVCenter
-                implicitWidth: Math.max(68, Math.min(144, loadingLabel.implicitWidth, sourceInfo.width * 0.36))
-                implicitHeight: loadingLabel.implicitHeight + 3 + loadingProgress.height
-
+                spacing: 8
+                VSpinner { anchors.verticalCenter: parent.verticalCenter; color: Theme.accent }
                 Text {
-                    id: loadingLabel
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.verticalCenter: parent.verticalCenter
                     text: veyra.captureEnhancementLoading === true ? qsTr("正在准备增强") : qsTr("正在打开")
                     color: Theme.t2
                     font.family: Theme.fontUi
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
+                    font.pixelSize: 12
                 }
-
-                Basic.ProgressBar {
-                    id: loadingProgress
-                    objectName: "pro-source-loading-progress"
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 4
-                    padding: 0
-                    indeterminate: true
-                    Accessible.name: loadingLabel.text
-                    background: Rectangle { radius: 2; color: Theme.stroke2 }
-                    contentItem: Item {
-                        clip: true
-                        Rectangle {
-                            width: parent.width * 0.42
-                            height: parent.height
-                            radius: 2
-                            color: Theme.accent
-                            x: Theme.reduced ? (parent.width - width) / 2
-                                             : travel * (parent.width + width) - width
-                            property real travel: 0
-                            NumberAnimation on travel {
-                                from: 0; to: 1
-                                duration: 1450
-                                loops: Animation.Infinite
-                                running: loadingProgress.visible && !Theme.reduced
-                            }
-                        }
-                    }
-                }
-                ToolTip.visible: loadingHover.hovered && loadingLabel.truncated
-                ToolTip.text: loadingLabel.text
-                HoverHandler { id: loadingHover }
-            }
-            VTag {
-                id: outputTag
-                objectName: "pro-output-summary"
-                visible: veyra.outputSummary.length > 0
-                    && (!sourceLoading.visible || sourceInfo.width >= 100 + sourceInfo.spacing * 4
-                        + sourceLoading.implicitWidth + formatTag.implicitWidth + implicitWidth)
-                text: qsTr("输出 ") + veyra.outputSummary.replace("x", "×")
             }
             Item { Layout.fillWidth: true }
         }
 
-        Flickable {
-            id: actionViewport
+        RowLayout {
+            id: actionRow
             objectName: "pro-header-actions"
             anchors.right: parent.right
-            y: head.compact ? 40 : 0
-            width: Math.min(head.width, headActions.implicitWidth)
-            height: 32
-            contentWidth: headActions.implicitWidth
-            contentHeight: height
-            flickableDirection: Flickable.HorizontalFlick
-            interactive: contentWidth > width
-            boundsBehavior: Flickable.StopAtBounds
-            clip: interactive
-            ScrollBar.horizontal: VScrollBar { }
-        }
-        RowLayout {
-            id: headActions
-            parent: actionViewport.contentItem
-            width: implicitWidth
-            height: actionViewport.height
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
-            // Focus: hide the effects panel and meters so the picture fills the page.
-            VButton {
-                objectName: "pro-focus"
-                iconName: root.focusMode ? "sliders" : "fit"
-                text: head.compactActions ? "" : (root.focusMode ? qsTr("Show panels") : qsTr("Focus"))
-                icon: head.compactActions
-                tip: root.focusMode ? qsTr("Show the effects panel and meters") : qsTr("Hide panels, picture only")
-                onClicked: root.setFocusMode(!root.focusMode)
+            // The submit rate; a tap opens Stats.
+            Rectangle {
+                objectName: "pro-fps-chip"
+                visible: veyra.hasSource && !head.compactActions
+                implicitWidth: fpsRow.implicitWidth + 22
+                implicitHeight: 38
+                radius: 12
+                color: fpsHover.hovered ? Theme.card3 : Theme.card2
+                border.width: 1
+                border.color: root.tab === "stats" ? Theme.accent : Theme.stroke
+                Row {
+                    id: fpsRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(0) : "—"
+                        color: veyra.submitFpsKnown ? Theme.ok : Theme.t3
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "fps"
+                        color: Theme.t3
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                    }
+                }
+                HoverHandler { id: fpsHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.toggleSheet("stats") }
+                ToolTip.visible: fpsHover.hovered
+                ToolTip.delay: 400
+                ToolTip.text: qsTr("Frames per second · open Stats")
             }
             VButton {
+                objectName: "pro-return-live"
+                visible: veyra.liveTimeshift.available
+                text: qsTr("Back to live")
+                onClicked: veyra.returnToLive()
+            }
+            RotateButton { objectName: "pro-rotate" }
+            HeadIcon {
+                id: proAudioButton
+                objectName: "pro-audio-tracks"
+                glyph: "vol"
+                tip: proAudioMenu.buttonLabel
+                on: proAudioMenu.monitorOff
+                onColor: Theme.warn
+                enabled: veyra.hasSource
+                onTapped: proAudioMenu.openAt(proAudioButton, "down")
+            }
+            HeadIcon {
                 id: screenshotButton
                 objectName: "pro-screenshot"
-                iconName: "camera"
-                text: head.compactActions ? "" : qsTr("截图")
-                icon: head.compactActions
-                tip: qsTr("截图")
-                Accessible.name: screenshotButton.tip
-                onClicked: veyra.takeScreenshot()
+                glyph: "camera"
+                tip: qsTr("截图") + (veyra.shortcuts.screenshot ? " (" + veyra.shortcuts.screenshot + ")" : "")
+                onTapped: veyra.takeScreenshot()
             }
-            // Recording: the red dot pulses while the file is open, and a
-            // three second countdown runs before the engine is asked to open
-            // it. The countdown is an interface animation; the file itself is
-            // owned by the engine. The header row is a layout, so this control
-            // uses Layout.alignment instead of anchors.
             Rectangle {
                 id: recordControl
                 objectName: "pro-record-control"
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredWidth: recordRow.implicitWidth + 24
-                Layout.preferredHeight: Theme.ctlHeight
+                Layout.preferredHeight: 38
                 implicitWidth: recordRow.implicitWidth + 24
-                implicitHeight: Theme.ctlHeight
-                radius: Theme.rCtl
+                implicitHeight: 38
+                radius: 12
                 color: recordMouse.containsMouse ? Theme.card3 : Theme.card2
                 border.width: 1
                 border.color: (veyra.recording || recordControl.countdown > 0) ? Theme.err : Theme.stroke2
@@ -552,48 +787,6 @@ VPage {
                     }
                 }
             }
-            RowLayout {
-                objectName: "pro-virtual-camera-control"
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 6
-                VIcon { visible: head.compactActions; name: "video"; size: 14 }
-                Text {
-                    visible: !head.compactActions
-                    text: qsTr("虚拟摄像机")
-                    color: veyra.virtualCameraEnabled ? Theme.accent : Theme.t2
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsBody
-                }
-                VSwitch {
-                    objectName: "pro-virtual-camera-toggle"
-                    checked: veyra.virtualCameraEnabled
-                    onToggled: enabled => veyra.setVirtualCameraEnabled(enabled)
-                }
-                HoverHandler { id: cameraHover }
-                ToolTip.visible: head.compactActions && cameraHover.hovered
-                ToolTip.text: qsTr("虚拟摄像机")
-            }
-            RowLayout {
-                objectName: "pro-replay-control"
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 6
-                VIcon { visible: head.compactActions; name: "clock"; size: 14 }
-                Text {
-                    visible: !head.compactActions
-                    text: qsTr("即时回放")
-                    color: Theme.t2
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsBody
-                }
-                VSwitch {
-                    objectName: "pro-replay-toggle"
-                    checked: veyra.replayEnabled
-                    onToggled: checked => veyra.setPreference("replayEnabled", checked)
-                }
-                HoverHandler { id: replayHover }
-                ToolTip.visible: head.compactActions && replayHover.hovered
-                ToolTip.text: qsTr("即时回放")
-            }
             // Instant replay (#103): while the buffer is on, the time it holds;
             // a click saves it, as the replay shortcut does.
             VButton {
@@ -610,59 +803,50 @@ VPage {
                 enabled: !replay.saving && held > 0
                 onClicked: veyra.saveReplay("pro-button")
             }
-            VButton {
-                id: presetBtn
-                iconName: "layers"
-                trailingIcon: "down"
-                text: qsTr("预设：") + veyra.currentPresetName
-                tip: text
-                maxTextWidth: head.compactActions ? 110 : 180
-                onClicked: presetMenu.openAt(this, "down")
+            HeadIcon {
+                id: shareButton
+                objectName: "pro-share"
+                glyph: "cast"
+                tip: qsTr("Virtual camera and instant replay")
+                on: veyra.virtualCameraEnabled || veyra.replayEnabled
+                onTapped: shareMenu.openAt(shareButton, "down")
+            }
+            HeadIcon {
+                objectName: "pro-focus"
+                glyph: root.focusMode ? "sliders" : "fit"
+                tip: root.focusMode ? qsTr("Show the effects dock") : qsTr("Focus: picture only")
+                on: root.focusMode
+                onTapped: root.setFocusMode(!root.focusMode)
+            }
+            HeadIcon {
+                objectName: "pro-fullscreen"
+                glyph: "max"
+                tip: qsTr("Fullscreen (F11 or double-click the picture) · Home shows the effects there")
+                onTapped: root.requestFullscreen()
             }
         }
     }
 
-    // One geometry contract for this layout and Main's native video HWND.
-    // These are available before the first layout pass when a source is opened.
-    // Focus mode (header button): the picture takes the whole page, no inspector or meters.
-    // Saved as the "liveFocus" preference where the runtime knows it; an older runtime
-    // refuses the key, and the choice then lasts for this session only.
-    property bool focusChoice: veyra.preferences.liveFocus === true
-    function setFocusMode(on) { focusChoice = on; veyra.setPreference("liveFocus", on) }
-    readonly property bool focusMode: focusChoice && !root.overlay
-    readonly property real videoColumnWidth: Math.max(1, root.width - (root.focusMode ? 0 : root.inspectorWidth + 10) - 14 * 2)
-    readonly property real metersHeight: Math.max(172, meter3Content.implicitHeight + 28, stageGrid.implicitHeight + 66)
-    readonly property real pictureSpace: root.height - 14 * 2 - head.height - 10 - transport.height
-    readonly property bool showMeters: !root.focusMode && (root.onboardingActive || pictureSpace >= metersHeight + 10 + 80)
-    readonly property real videoCardHeight: Math.max(transport.height + 1,
-        pictureSpace + transport.height - (showMeters ? metersHeight + 10 : 0))
-    readonly property rect videoViewport: Qt.rect(14, 14 + head.height + 10,
-        root.videoColumnWidth, root.videoCardHeight - transport.height)
-
-    // --- video + transport bar -------------------------------------------
+    // --- the picture -------------------------------------------------------------
     Rectangle {
         id: vwrap
+        objectName: "pro-video"
         visible: !root.overlay
-        anchors.left: parent.left
-        anchors.leftMargin: 14
-        anchors.top: head.bottom
-        anchors.topMargin: 10
+        x: root.pad
+        y: root.videoTop
         width: root.videoColumnWidth
         height: root.videoCardHeight
         radius: Theme.rCard
-        color: Theme.card
+        color: "#05070D"
         border.width: 1
         border.color: Theme.stroke
         clip: true
 
-        // The native video window sits over the top of this; the bar is its foot.
+        // The native video window sits over this.
         Item {
             id: videoArea
             objectName: "videoArea"
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: parent.height - transport.height
+            anchors.fill: parent
             // Drawing an NR protection region: the native video window lets the
             // pointer through, so this catches the drag; the outline itself is
             // drawn by the bridge on a layered child of the video window.
@@ -713,775 +897,781 @@ VPage {
                          veyra.protectionDrawShape.length > 0
                 onActivated: veyra.beginProtectionDraw("")
             }
-            // Nothing running: say so, and offer the two ways in.
+            // Nothing running: a start panel with the two ways in.
             ColumnLayout {
+                objectName: "pro-empty"
                 anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 520)
                 visible: !veyra.hasSource
-                spacing: 14
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: veyra.openingSource === true ? veyra.statusText : qsTr("No source running")
-                    color: Theme.t2
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsH3
-                }
-                RowLayout {
+                spacing: 12
+                Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     visible: veyra.openingSource !== true
-                    spacing: 8
-                    VButton { iconName: "video"; text: qsTr("Capture card"); onClicked: veyra.openCaptureDialog() }
-                    VButton { iconName: "gamepad"; text: qsTr("PS5 Remote Play"); onClicked: veyra.openPs5Dialog() }
+                    implicitWidth: 72; implicitHeight: 72; radius: 24
+                    color: Theme.accentSoft
+                    VIcon { anchors.centerIn: parent; name: "play"; size: 30; color: Theme.accent }
                 }
-            }
-        }
-
-        // Live transport: freeze/resume, the live marker, then the picture tools.
-        // Capture and streams have no timeline, so there is no seek bar.
-        Item {
-            id: transport
-            objectName: "pro-transport"
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            height: 38
-            Rectangle {
-                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                anchors.leftMargin: -8; anchors.rightMargin: -8
-                height: 1
-                color: Theme.stroke
-            }
-            component BarButton: Item {
-                id: barBtn
-                property string glyph: ""
-                property string tip: ""
-                property bool highlighted: false
-                signal tapped()
-                implicitWidth: 30; implicitHeight: 30
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.rCtl
-                    color: barHover.hovered ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
-                }
-                VIcon {
-                    anchors.centerIn: parent
-                    name: barBtn.glyph
-                    color: barBtn.highlighted ? Theme.warn : barHover.hovered ? Theme.t1 : Theme.t2
-                }
-                HoverHandler { id: barHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: barBtn.tapped() }
-                ToolTip.visible: barHover.hovered && tip.length > 0
-                ToolTip.text: barBtn.tip
-            }
-            RowLayout {
-                anchors.fill: parent
-                spacing: 6
-                BarButton {
-                    objectName: "pro-pause"
-                    enabled: veyra.hasSource
-                    glyph: (veyra.running && !veyra.paused) ? "pause" : "play"
-                    tip: veyra.paused ? qsTr("Resume preview") : qsTr("Freeze preview (the session keeps running)")
-                    onTapped: veyra.togglePlayPause()
-                }
-                Rectangle {
-                    visible: veyra.hasSource
-                    implicitWidth: liveText.implicitWidth + 18
-                    implicitHeight: 20
-                    radius: 10
-                    color: veyra.paused ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(Theme.err.r, Theme.err.g, Theme.err.b, 0.14)
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 5
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 6; height: 6; radius: 3
-                            color: veyra.paused ? Theme.t3 : Theme.err
-                        }
-                        Text {
-                            id: liveText
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: veyra.paused ? qsTr("FROZEN") : qsTr("LIVE")
-                            color: veyra.paused ? Theme.t2 : "#FFB4B4"
-                            font.family: Theme.fontUi
-                            font.pixelSize: 10
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.6
-                        }
-                    }
+                VSpinner {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: veyra.openingSource === true
+                    size: 28
+                    color: Theme.accent
                 }
                 Text {
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.leftMargin: 6
-                    text: veyra.hasSource && veyra.outputSummary.length > 0 ? qsTr("Output ") + veyra.outputSummary.replace("x", "×") : ""
-                    color: Theme.t3
+                    horizontalAlignment: Text.AlignHCenter
+                    text: veyra.openingSource === true ? veyra.statusText : qsTr("Nothing on screen yet")
+                    color: Theme.t1
                     font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsSmall
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: veyra.openingSource !== true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Connect a capture card or start PS5 Remote Play. The effects below apply as soon as the picture arrives.")
+                    color: Theme.t2
+                    font.family: Theme.fontUi
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    visible: veyra.openingSource !== true
+                    spacing: 10
+                    VButton { objectName: "pro-empty-capture"; primary: true; iconName: "video"; text: qsTr("Capture card"); onClicked: veyra.openCaptureDialog() }
+                    VButton { objectName: "pro-empty-ps5"; primary: true; iconName: "gamepad"; text: qsTr("PS5 Remote Play"); onClicked: veyra.openPs5Dialog() }
+                }
+            }
+        }
+    }
+
+    // --- the effects dock -----------------------------------------------------------
+    Item {
+        id: dock
+        objectName: "pro-dock"
+        visible: !root.overlay && root.dockShown
+        x: root.pad
+        y: vwrap.y + vwrap.height + 14
+        width: root.width - root.pad * 2
+        height: root.dockHeight
+
+        // The look (preset): pick, save or manage.
+        Rectangle {
+            id: presetBtn
+            objectName: "pro-preset"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 140
+            radius: 16
+            color: presetHover.hovered ? Theme.card2 : Theme.card
+            border.width: 1
+            border.color: Theme.stroke
+            Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 1
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Rectangle {
+                        implicitWidth: 30; implicitHeight: 30; radius: 10
+                        color: Theme.accentSoft
+                        VIcon { anchors.centerIn: parent; name: "layers"; size: 16; color: Theme.accent }
+                    }
+                    Item { Layout.fillWidth: true }
+                    VIcon { name: "down"; size: 13; color: Theme.t3 }
+                }
+                Item { Layout.fillHeight: true }
+                Text {
+                    Layout.fillWidth: true
+                    text: veyra.currentPresetName
+                    color: Theme.t1
+                    font.family: Theme.fontUi
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
-                VButton {
-                    objectName: "pro-return-live"
-                    visible: veyra.liveTimeshift.available
-                    ghost: true
-                    text: qsTr("Back to live")
-                    onClicked: veyra.returnToLive()
-                }
-                RotateButton { objectName: "pro-rotate" }
-                VTag {
-                    objectName: "pro-fg-tag"
-                    visible: veyra.hasSource
-                    kind: veyra.fgEnabled ? "acc" : ""
-                    text: veyra.fgEnabled ? "FG " + veyra.fgMultiplier + "X" : qsTr("FG off")
-                }
-                BarButton {
-                    id: proAudioButton
-                    objectName: "pro-audio-tracks"
-                    glyph: "vol"
-                    tip: proAudioMenu.buttonLabel
-                    highlighted: proAudioMenu.monitorOff
-                    visible: veyra.hasSource
-                    onTapped: proAudioMenu.openAt(proAudioButton, "up")
-                }
-                BarButton {
-                    objectName: "pro-fullscreen"
-                    glyph: "max"
-                    tip: qsTr("Fullscreen (double-click the picture / F11) · press Home in fullscreen for the effects panel")
-                    onTapped: root.requestFullscreen()
+                Text {
+                    text: qsTr("Look · presets")
+                    color: Theme.t3
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
                 }
             }
-        }
-    }
-
-    // --- meters (at least 172px, three cards) -----------------------------
-    RowLayout {
-        id: meters
-        visible: !root.overlay && root.showMeters
-        anchors.left: vwrap.left
-        anchors.top: vwrap.bottom
-        anchors.topMargin: 10
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        width: vwrap.width
-        spacing: 10
-
-        // Card 1: signal chain. Reported values only.
-        // A narrow picture column (wide inspector, small window) drops this card
-        // first, so the stage timings beside it keep room to read.
-        Rectangle {
-            id: meter1
-            visible: meters.width >= 850
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumWidth: 192
-            // Use pixel widths in the same range as the minimum. A ratio
-            // below the minimum is clamped and would squeeze the other cards.
-            Layout.preferredWidth: 210
-            radius: Theme.rCard
-            color: Theme.card
-            border.width: 1
-            border.color: Theme.stroke
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 6
-                RowLayout {
-                    Layout.fillWidth: true
-                    VEyebrow { Layout.fillWidth: true; text: qsTr("信号") }
-                    // 刷新显示器状态: Windows HDR, refresh rate and variable refresh are
-                    // read on events only (startup, a display or monitor change, the
-                    // 可变刷新 switch turned on); this asks the driver again.
-                    Item {
-                        implicitWidth: 22; implicitHeight: 22
-                        VButton {
-                            objectName: "pro-display-refresh"
-                            anchors.fill: parent
-                            visible: !veyra.displayChecking
-                            icon: true; ghost: true; iconName: "refresh"; tip: qsTr("刷新显示器状态")
-                            onClicked: veyra.recheckDisplay()
-                        }
-                        VSpinner { anchors.centerIn: parent; visible: veyra.displayChecking }
-                    }
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 4
-                    Text { text: qsTr("输入"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        Layout.fillWidth: true
-                        text: veyra.sourceSummary.length > 0
-                              ? veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(2)
-                              : "—"
-                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                    }
-                    Text { text: qsTr("输出"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        Layout.fillWidth: true
-                        text: veyra.outputSummary.length > 0 ? veyra.outputSummary : "—"
-                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                    }
-                    Text { text: qsTr("光流"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        Layout.fillWidth: true
-                        text: veyra.flowBackend.length > 0 ? veyra.flowBackend : qsTr("未执行")
-                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                    }
-                    Text { text: qsTr("色彩"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        Layout.fillWidth: true
-                        text: veyra.colorStatus.length > 0 ? veyra.colorStatus : "—"
-                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                    }
-                    // The shown monitor: the video's while playing, otherwise the window's.
-                    Text { text: qsTr("系统 HDR"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        objectName: "pro-display-hdr"
-                        Layout.fillWidth: true
-                        text: veyra.displayHdr > 0 ? qsTr("开") : veyra.displayHdr === 0 ? qsTr("关") : qsTr("未知")
-                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                    }
-                    Text { text: qsTr("可变刷新"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        objectName: "pro-display-vrr"
-                        Layout.fillWidth: true
-                        text: veyra.vrrSummary + (veyra.displayRefreshHz > 0 ? " · " + veyra.displayRefreshHz.toFixed(0) + " Hz" : "")
-                        color: veyra.vrrState >= 4 ? Theme.ok : Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                    }
-                    // Network / server playback (#48): buffer, download speed, reconnects.
-                    Text { visible: veyra.networkActive; text: qsTr("网络"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
-                        objectName: "pro-network-summary"
-                        visible: veyra.networkActive
-                        Layout.fillWidth: true
-                        text: veyra.networkSummary
-                        color: veyra.networkHolding ? Theme.warn : Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                        horizontalAlignment: Text.AlignRight
-                        // The card is narrow: the three figures wrap instead of losing the last one.
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                    }
-                }
-                Item { Layout.fillHeight: true }
-            }
+            HoverHandler { id: presetHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: presetMenu.openAt(presetBtn, "up") }
         }
 
-        // Card 2: per-stage GPU cost. Only stages the engine actually timed are
-        // listed; a stage with no measurement is drawn as unmeasured.
-        Rectangle {
-            id: meter2
-            objectName: "pro-meter-stages"
-            // Too narrow for label, bar and value side by side in two columns: the
-            // bars and the budget note go, the values stay.
-            readonly property bool narrow: width < 380
-            clip: true
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredWidth: 300
-            radius: Theme.rCard
-            color: Theme.card
-            border.width: 1
-            border.color: Theme.stroke
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 5
-                RowLayout {
-                    Layout.fillWidth: true
-                    VEyebrow { text: qsTr("GPU 阶段耗时 · 最近一秒平均"); Layout.fillWidth: true }
-                    Text {
-                        visible: !meter2.narrow
-                        text: qsTr("预算 ") + veyra.stageBudgetMs.toFixed(1) + qsTr(" ms / 源帧")
-                        color: Theme.t3
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                    }
-                }
-                // Switch to one column when two complete translated readings do not fit.
-                GridLayout {
-                    id: stageGrid
-                    objectName: "pro-stage-grid"
-                    // The label column fits the longest stage name in the interface
-                    // language (52px held two Chinese characters; translations run longer).
-                    FontMetrics { id: stageLabelMetrics; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall }
-                    readonly property real stageLabelWidth: {
-                        let w = 52
-                        for (const r of veyra.stageTimings) w = Math.max(w, Math.ceil(stageLabelMetrics.advanceWidth(r.label || "")) + 6)
-                        return w
-                    }
-                    // The value column fits "000.0 ms" and the unmeasured word in the interface
-                    // language (a fixed 48px let the English "Not measured" run out of the card).
-                    FontMetrics { id: stageValueMetrics; font.family: Theme.fontMono; font.pixelSize: 11 }
-                    readonly property real stageValueWidth: Math.min(120, Math.ceil(Math.max(stageValueMetrics.advanceWidth("000.0 ms"), stageValueMetrics.advanceWidth(qsTr("未测量")))) + 2)
-                    Layout.fillWidth: true
-                    columns: meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1
-                    columnSpacing: 16
-                    rowSpacing: 6
-                    flow: GridLayout.TopToBottom
-                    rows: Math.max(1, Math.ceil(veyra.stageTimings.length / columns))
-                // The model is the row count, not the list: the list is a new array on
-                // every snapshot, and a list model rebuilt the rows each time, so every
-                // bar restarted from 0 (the 0 / 5.8 / 0 / 5.8 flicker in the field).
-                Repeater {
-                    model: veyra.stageTimings.length
-                    delegate: RowLayout {
-                        id: stageRow
-                        required property int index
-                        readonly property var modelData: veyra.stageTimings[index] || ({ label: "", ms: 0, fraction: 0, measured: false, color: "transparent" })
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        spacing: 8
+        // Sound, Display and Stats: smaller, stacked at the end of the dock.
+        Column {
+            id: toolStack
+            objectName: "pro-tools"
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: 122
+            spacing: 4
+            Repeater {
+                model: root.toolSections
+                delegate: Rectangle {
+                    id: toolBtn
+                    required property var modelData
+                    readonly property bool current: root.tab === modelData.key
+                    objectName: "tile-" + modelData.key
+                    width: toolStack.width
+                    height: (root.dockHeight - 8) / 3
+                    radius: 10
+                    color: current ? Theme.card3 : toolHover.hovered ? Theme.card2 : Theme.card
+                    border.width: current ? 2 : 1
+                    border.color: current ? Theme.accent : Theme.stroke
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 7
+                        VIcon { name: toolBtn.modelData.icon; size: 14; color: toolBtn.current ? Theme.accent : Theme.t2 }
                         Text {
-                            Layout.preferredWidth: stageGrid.stageLabelWidth
-                            Layout.minimumWidth: Math.min(stageGrid.stageLabelWidth, Math.max(0, stageRow.width - stageGrid.stageValueWidth - 16))
-                            text: modelData.label
-                            color: Theme.t2
+                            text: toolBtn.modelData.name
+                            color: Theme.t1
                             font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsSmall
-                            elide: Text.ElideRight
-                        }
-                        Item {
-                            Layout.fillWidth: true
-                            visible: !meter2.narrow
-                            implicitHeight: 5
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width
-                                height: 5
-                                radius: 9
-                                color: Qt.rgba(1, 1, 1, 0.08)
-                                Rectangle {
-                                    objectName: "stage-bar-fill"
-                                    width: root.barsArmed ? Math.round(parent.width * (root.barsSettled ? liveFraction.value : Math.max(0, Math.min(1, modelData.fraction)))) : 0
-                                    height: parent.height
-                                    radius: 9
-                                    color: modelData.color
-                                    VTelemetryValue {
-                                        id: liveFraction
-                                        targetValue: Math.max(0, Math.min(1, modelData.fraction))
-                                        animate: root.barsSettled && stageRow.visible && !Theme.reduced
-                                        duration: 800
-                                    }
-                                    Behavior on width { enabled: stageRow.visible && !root.barsSettled; SequentialAnimation {
-                                        PauseAnimation { duration: root.barsSettled ? 0 : Theme.d(120 + stageRow.index * 60) }
-                                        NumberAnimation { duration: Theme.d(800); easing.bezierCurve: Theme.springSoft } } }
-                                }
-                            }
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
                         }
                         Text {
-                            Layout.preferredWidth: stageRow.parent ? stageRow.parent.stageValueWidth : 48
-                            Layout.minimumWidth: Math.min(stageGrid.stageValueWidth, stageRow.width * 0.54)
-                            elide: Text.ElideRight
-                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : qsTr("未测量")
-                            HoverHandler { id: stageValueHover }
-                            ToolTip.visible: stageValueHover.hovered && modelData.measured
-                            ToolTip.text: qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
-                            color: modelData.measured ? Theme.t1 : Theme.t3
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            Layout.fillWidth: true
                             horizontalAlignment: Text.AlignRight
+                            text: toolBtn.modelData.key === "audio" || toolBtn.modelData.key === "stats" ? root.tileStatus(toolBtn.modelData.key) : ""
+                            color: Theme.t3
+                            font.family: Theme.fontUi
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
                         }
                     }
+                    HoverHandler { id: toolHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.toggleSheet(toolBtn.modelData.key) }
+                    ToolTip.visible: toolHover.hovered
+                    ToolTip.delay: 700
+                    ToolTip.text: toolBtn.modelData.about
                 }
-                }
-                Item { Layout.fillHeight: true }
             }
         }
 
-        // Card 3: frame rate and cadence.
-        Rectangle {
-            id: meter3
-            readonly property bool wide: width >= 380
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredWidth: 230
-            radius: Theme.rCard
-            color: Theme.card
-            border.width: 1
-            border.color: Theme.stroke
-            ColumnLayout {
-                id: meter3Content
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 6
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 12
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 6
-                        VEyebrow { text: qsTr("帧率与节奏") }
-
-                        // The submit rate is the headline, as an overlay such as RTSS shows
-                        // it: both count Present calls. Panel scanout is not measured, so
-                        // there is no separate display rate (it only ever said 未测). The
-                        // 1% low is the 99th-percentile present interval of the last 10 s.
-                        RowLayout {
-                            spacing: 6
-                            Text {
-                                objectName: "fps-submit"
-                                text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测")
-                                color: veyra.submitFpsKnown ? Theme.ok : Theme.t3
-                                font.family: Theme.fontMono
-                                font.pixelSize: 22
-                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
-                            }
-                            Text { text: veyra.submitFpsLabel + " fps"; color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
-                            Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
-                            Text {
-                                objectName: "fps-low1"
-                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
-                                color: Theme.t1
-                                font.family: Theme.fontMono
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
-                            }
-                            Text { text: qsTr("1% low"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
-                        }
-                        // Frame-time line (design .spark): submit interval over the last
-                        // 12 s, the dashed line is the source frame budget.
-                        Canvas {
-                            id: spark
-                            objectName: "fps-sparkline"
-                            visible: meter3.wide
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 24
-                            readonly property var points: veyra.frameTimes
-                            onPointsChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onPaint: {
-                                const g = getContext("2d"); g.reset()
-                                const pts = points || []
-                                const budget = veyra.stageBudgetMs
-                                if (pts.length < 2) return
-                                let lo = budget > 0 ? budget : pts[0], hi = lo
-                                for (const v of pts) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
-                                const pad = Math.max(0.5, (hi - lo) * 0.2); lo -= pad; hi += pad
-                                const y = v => height - 2 - (v - lo) / (hi - lo) * (height - 4)
-                                if (budget > 0) {
-                                    g.strokeStyle = Qt.rgba(1, 1, 1, 0.12); g.lineWidth = 1; g.setLineDash([3, 3])
-                                    g.beginPath(); g.moveTo(0, y(budget)); g.lineTo(width, y(budget)); g.stroke(); g.setLineDash([])
-                                }
-                                const x = i => i / 47 * width + (48 - pts.length) / 47 * width
-                                const grad = g.createLinearGradient(0, 0, 0, height)
-                                grad.addColorStop(0, Qt.rgba(61 / 255, 220 / 255, 132 / 255, 0.25)); grad.addColorStop(1, Qt.rgba(61 / 255, 220 / 255, 132 / 255, 0))
-                                g.beginPath(); pts.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)))
-                                g.lineTo(x(pts.length - 1), height); g.lineTo(x(0), height); g.closePath(); g.fillStyle = grad; g.fill()
-                                g.beginPath(); pts.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)))
-                                g.strokeStyle = Theme.ok; g.lineWidth = 1.5; g.stroke()
-                            }
-                        }
-                        GridLayout {
-                            visible: meter3.wide
-                            Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: 14
-                            rowSpacing: 3
-                            Text { text: qsTr("进程内待呈现"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                            Text {
-                                Layout.fillWidth: true
-                                text: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测")
-                                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                                horizontalAlignment: Text.AlignRight
-                            }
-                            Text { text: qsTr("跳过源帧"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                            Text {
-                                Layout.fillWidth: true
-                                text: String(veyra.skippedFrames)
-                                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
-                                horizontalAlignment: Text.AlignRight
-                            }
-                        }
-                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6 }
-                    }
-                    PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter }
+        Flickable {
+            id: tileScroll
+            objectName: "pro-tiles"
+            anchors.left: presetBtn.right
+            anchors.leftMargin: 10
+            anchors.right: toolStack.left
+            anchors.rightMargin: 10
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            readonly property int count: root.effectSections.length
+            readonly property real tileWidth: Math.max(100, (width - 8 * (count - 1)) / count)
+            contentWidth: count * tileWidth + 8 * (count - 1)
+            contentHeight: height
+            flickableDirection: Flickable.HorizontalFlick
+            interactive: contentWidth > width + 1
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.horizontal: VScrollBar { }
+            Row {
+                spacing: 8
+                Repeater {
+                    model: root.effectSections
+                    delegate: EffectTile {}
                 }
-                StatusSummary { Layout.fillWidth: true }
             }
         }
     }
 
-    // --- inspector (376px by default, rows 2-3) ----------------------------
-    // The panel can be widened by dragging the gap between it and the picture
-    // (field request 2026-10-05); the width is remembered, a double click on the
-    // gap returns to the design's 376px. It never goes narrower than that, and
-    // the picture keeps at least 640px, where the meters under it still read.
-    readonly property real inspectorMax: Math.max(376, root.width - 14 * 2 - 10 - 640)
-    property real inspectorDrag: -1
-    readonly property real inspectorWidth: Math.max(376, Math.min(inspectorMax,
-        inspectorDrag >= 0 ? inspectorDrag : Number(veyra.preferences.listInspectorWidth || 376)))
-    MouseArea {
-        id: inspectorSplit
-        objectName: "pro-inspector-split"
-        visible: !root.overlay && !root.focusMode
-        x: insp.x - 10
-        y: insp.y
-        width: 10
-        height: insp.height
-        cursorShape: Qt.SplitHCursor
-        hoverEnabled: true
-        preventStealing: true
-        property real pressX: 0
-        property real pressWidth: 0
-        onPressed: mouse => {
-            pressX = mapToItem(root, mouse.x, 0).x
-            pressWidth = root.inspectorWidth
-            root.inspectorDrag = pressWidth
-        }
-        onPositionChanged: mouse => {
-            if (!pressed) return
-            root.inspectorDrag = Math.max(376, Math.min(root.inspectorMax, pressWidth - (mapToItem(root, mouse.x, 0).x - pressX)))
-        }
-        onReleased: {
-            const width = Math.round(root.inspectorWidth)
-            root.inspectorDrag = -1
-            veyra.setPreference("listInspectorWidth", width)
-        }
-        onCanceled: root.inspectorDrag = -1
-        onDoubleClicked: veyra.setPreference("listInspectorWidth", 376)
-        // A hairline handle while the pointer is on the gap.
-        Rectangle {
-            anchors.centerIn: parent
-            width: 3
-            height: 36
-            radius: 1.5
-            color: inspectorSplit.pressed ? Theme.accent : Qt.rgba(1, 1, 1, 0.28)
-            opacity: inspectorSplit.containsMouse || inspectorSplit.pressed ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.d(150) } }
-        }
-        // Beside the pointer: the attached tip sat at the top of this full-height strip.
-        ToolTip {
-            visible: inspectorSplit.containsMouse && !inspectorSplit.pressed
-            delay: 600
-            x: -implicitWidth - 6
-            y: inspectorSplit.mouseY + 16
-            text: qsTr("拖动调整参数面板宽度 · 双击还原")
-        }
-    }
+    // --- the effect panel -----------------------------------------------------------
+    // Beside the picture, or (fullscreen quick panel, Home) on its left edge, cut out
+    // of the native video window.
     Rectangle {
         id: insp
         objectName: "pro-inspector"
-        visible: !root.focusMode
+        visible: root.sheetShown || root.overlay
         readonly property bool videoCover: root.overlay
         property real coverRadius: radius
-        anchors.right: parent.right
-        anchors.rightMargin: 14
-        anchors.top: head.bottom
-        anchors.topMargin: 10
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        width: root.overlay ? 376 : root.inspectorWidth
-        radius: Theme.rCard
+        readonly property var current: root.section(root.tab)
+        readonly property color hue: current.hue
+        x: root.overlay ? 16 : root.width - root.pad - width
+        y: root.overlay ? 16 : root.videoTop
+        width: root.overlay ? 400 : root.sheetWidth
+        height: root.overlay ? root.height - 32 : root.videoCardHeight
+        radius: 18
         color: Theme.card
         border.width: 1
-        border.color: Theme.stroke
+        border.color: Theme.stroke2
         clip: true
-        // Quick-adjust: the same panel on the left edge of the fullscreen picture.
-        states: State {
-            name: "overlay"
-            when: root.overlay
-            AnchorChanges { target: insp; anchors.right: undefined; anchors.left: root.left; anchors.top: root.top }
-            PropertyChanges { target: insp; anchors.leftMargin: 16; anchors.topMargin: 16; anchors.bottomMargin: 16 }
-        }
         // A click on the panel's own background is not a click on the picture.
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: root.tab === "color" ? insp.border.width : 0
-            anchors.rightMargin: root.tab === "color" ? insp.border.width : 0
             spacing: 0
 
-            // Effect tabs: icon over label, an accent line under the current one.
+            // Every effect as an icon, so the panel can switch without the dock
+            // (the dock is hidden in fullscreen). A dot marks the ones switched on.
             RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 6
-                Layout.rightMargin: 6
-                Layout.topMargin: 4
-                spacing: 0
-                Repeater {
-                    model: [
-                        { id: "quality", label: qsTr("画质"), icon: "sparkles" },
-                        { id: "fg", label: qsTr("补帧"), icon: "layers" },
-                        { id: "color", label: qsTr("色彩"), icon: "palette" },
-                        { id: "audio", label: qsTr("声音"), icon: "vol" },
-                        { id: "display", label: qsTr("显示"), icon: "monitor" }
-                    ]
-                    delegate: Item {
-                        id: tabItem
-                        required property var modelData
-                        readonly property bool current: root.tab === modelData.id
-                        objectName: "pro-tab-" + modelData.id
-                        Layout.fillWidth: true
-                        implicitWidth: Math.max(tabIcon.width, tabLabel.implicitWidth) + 10
-                        implicitHeight: 50
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            radius: Theme.rCtl
-                            color: tabHover.hovered && !tabItem.current ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
-                        }
-                        VIcon {
-                            id: tabIcon
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 8
-                            name: tabItem.modelData.icon
-                            size: 15
-                            color: tabItem.current ? Theme.accent : Theme.t3
-                        }
-                        Text {
-                            id: tabLabel
-                            width: Math.max(1, parent.width - 4)
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 28
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            text: tabItem.modelData.label
-                            color: tabItem.current ? Theme.t1 : Theme.t2
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsSmall
-                            font.weight: tabItem.current ? Font.DemiBold : Font.Normal
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: parent.width - 16
-                            height: 2
-                            radius: 1
-                            color: tabItem.current ? Theme.accent : "transparent"
-                        }
-                        HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: root.tab = tabItem.modelData.id }
-                    }
-                }
-            }
-            Rectangle { Layout.fillWidth: true; Layout.bottomMargin: 8; implicitHeight: 1; color: Theme.stroke }
-
-            // .chainbar: the processing order, chips joined by arrows. Fixed order:
-            // 补帧 is always last and RTX Video HDR sits immediately before it.
-            Rectangle {
+                objectName: "pro-panel-switcher"
                 Layout.fillWidth: true
                 Layout.leftMargin: 10
                 Layout.rightMargin: 10
-                implicitHeight: chainCol.implicitHeight + 20
-                objectName: "pro-processing-order"
-                // The design draws the chain bar on the 画质 tab only.
-                // Leave the controls a usable scroll area in short windows.
-                visible: root.tab === "quality" && insp.height >= 240
-                radius: 12
-                color: Qt.rgba(1, 1, 1, 0.03)
-                border.width: 1
-                border.color: Theme.stroke
-                ColumnLayout {
-                    id: chainCol
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 7
-                    RowLayout {
+                Layout.topMargin: 10
+                Layout.bottomMargin: 8
+                spacing: 2
+                Repeater {
+                    model: root.sections
+                    delegate: Item {
+                        id: chip
+                        required property var modelData
+                        readonly property bool current: root.tab === modelData.key
+                        objectName: "pro-tab-" + modelData.key
                         Layout.fillWidth: true
-                        VEyebrow { text: qsTr("处理顺序"); Layout.fillWidth: true; Layout.minimumWidth: 0; wrapMode: Text.Wrap }
-                        Text { text: qsTr("点击定位"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
-                    }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        // .c.io: the chain starts at the input, which is not a node.
+                        implicitHeight: 36
                         Rectangle {
-                            width: inChip.implicitWidth + 18
-                            height: 24
-                            radius: 99
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Theme.stroke
-                            Text {
-                                id: inChip
-                                anchors.centerIn: parent
-                                text: qsTr("输入")
-                                color: Theme.t3
-                                font.family: Theme.fontUi
-                                font.pixelSize: 12
-                            }
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width, 36); height: 36; radius: 11
+                            color: chip.current ? Theme.accentSoft : chipHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
                         }
-                        Repeater {
-                            model: root.processingOrder(veyra.chain, root.smartSrOrder)
-                            delegate: Row {
-                                required property var modelData
-                                spacing: 2
-                                Text { text: "→"; color: Theme.t3; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
-                                Rectangle {
-                                    width: chipLabel.implicitWidth + 18
-                                    height: 24
-                                    radius: 99
-                                    color: Theme.card3
-                                    border.width: 1
-                                    border.color: Theme.stroke
-                                    opacity: modelData.enabled ? 1.0 : 0.4
-                                    Text {
-                                        id: chipLabel
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: Theme.t1
-                                        font.family: Theme.fontUi
-                                        font.pixelSize: 12
-                                        font.strikeout: !modelData.enabled
-                                    }
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.locateNode(modelData) }
-                                }
-                            }
+                        VIcon {
+                            anchors.centerIn: parent
+                            name: chip.modelData.icon
+                            size: 16
+                            color: chip.current ? Theme.accent : chipHover.hovered ? Theme.t1 : Theme.t3
                         }
+                        Rectangle {
+                            visible: root.tileSwitchable(chip.modelData.key) && root.tileOn(chip.modelData.key)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            width: 5; height: 5; radius: 2.5
+                            color: Theme.ok
+                        }
+                        HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.tab = chip.modelData.key }
+                        ToolTip.visible: chipHover.hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: chip.modelData.name
                     }
                 }
             }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.stroke }
 
-            // Body. Each tab shows the controls the engine actually has; where the
-            // engine has no control yet, the panel says so instead of offering one
-            // that would do nothing.
+            // What this panel is, in one sentence.
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 12
+                Layout.topMargin: 14
+                Layout.bottomMargin: 6
+                spacing: 12
+                Rectangle {
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: 42; implicitHeight: 42; radius: 13
+                    color: Qt.rgba(insp.hue.r, insp.hue.g, insp.hue.b, 0.16)
+                    VIcon { anchors.centerIn: parent; name: insp.current.icon; size: 20; color: insp.hue }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        objectName: "pro-panel-title"
+                        Layout.fillWidth: true
+                        text: insp.current.name
+                        color: Theme.t1
+                        font.family: Theme.fontUi
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: insp.current.about
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                VButton {
+                    objectName: "pro-panel-close"
+                    Layout.alignment: Qt.AlignTop
+                    visible: !root.overlay
+                    icon: true
+                    ghost: true
+                    iconName: "x"
+                    tip: qsTr("Close")
+                    onClicked: root.tab = ""
+                }
+            }
+
             Flickable {
                 id: inspFlick
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.topMargin: 8
+                Layout.topMargin: 6
                 contentHeight: body.implicitHeight
                 clip: true
                 ScrollBar.vertical: VScrollBar {
                     id: inspectorScroll
                     objectName: "pro-inspector-scrollbar"
-                    wide: root.tab === "color" || root.tab === "quality"
+                    wide: root.tab === "color" || root.qualityTab
                 }
 
                 ColumnLayout {
                     id: body
-                    // CSS thin scrollbars consume 10px on the reference host;
-                    // reserve their gutter instead of drawing over the colour card.
-                    width: parent.width - 20 - ((root.tab === "quality" || (root.tab === "color" && inspectorScroll.size < 1)) ? inspectorScroll.implicitWidth : 0)
-                    x: 10
+                    width: parent.width - 24 - ((root.qualityTab || root.tab === "stats" || (root.tab === "color" && inspectorScroll.size < 1)) ? inspectorScroll.implicitWidth : 0)
+                    x: 12
                     spacing: 6
+
+                    // --- Stats: signal, processing order, GPU stages, frame pacing ---
+                    ColumnLayout {
+                        id: statsCol
+                        objectName: "pro-stats"
+                        Layout.fillWidth: true
+                        spacing: 10
+                        visible: root.tab === "stats"
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            implicitHeight: chainCol.implicitHeight + 20
+                            objectName: "pro-processing-order"
+                            // The design draws the chain bar on the 画质 tab only.
+                            // Leave the controls a usable scroll area in short windows.
+                            visible: true
+                            radius: 12
+                            color: Qt.rgba(1, 1, 1, 0.03)
+                            border.width: 1
+                            border.color: Theme.stroke
+                            ColumnLayout {
+                                id: chainCol
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 7
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    VEyebrow { text: qsTr("处理顺序"); Layout.fillWidth: true; Layout.minimumWidth: 0; wrapMode: Text.Wrap }
+                                    Text { text: qsTr("点击定位"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    // .c.io: the chain starts at the input, which is not a node.
+                                    Rectangle {
+                                        width: inChip.implicitWidth + 18
+                                        height: 24
+                                        radius: 99
+                                        color: "transparent"
+                                        border.width: 1
+                                        border.color: Theme.stroke
+                                        Text {
+                                            id: inChip
+                                            anchors.centerIn: parent
+                                            text: qsTr("输入")
+                                            color: Theme.t3
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                        }
+                                    }
+                                    Repeater {
+                                        model: root.processingOrder(veyra.chain, root.smartSrOrder)
+                                        delegate: Row {
+                                            required property var modelData
+                                            spacing: 2
+                                            Text { text: "→"; color: Theme.t3; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+                                            Rectangle {
+                                                width: chipLabel.implicitWidth + 18
+                                                height: 24
+                                                radius: 99
+                                                color: Theme.card3
+                                                border.width: 1
+                                                border.color: Theme.stroke
+                                                opacity: modelData.enabled ? 1.0 : 0.4
+                                                Text {
+                                                    id: chipLabel
+                                                    anchors.centerIn: parent
+                                                    text: modelData.label
+                                                    color: Theme.t1
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    font.strikeout: !modelData.enabled
+                                                }
+                                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.locateNode(modelData) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Card 1: signal chain. Reported values only.
+                        // A narrow picture column (wide inspector, small window) drops this card
+                        // first, so the stage timings beside it keep room to read.
+                        Rectangle {
+                            id: meter1
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 192
+                            // Use pixel widths in the same range as the minimum. A ratio
+                            // below the minimum is clamped and would squeeze the other cards.
+                            Layout.preferredWidth: 210
+                            radius: Theme.rCard
+                            implicitHeight: children[0].implicitHeight + 28
+                            color: Theme.card
+                            border.width: 1
+                            border.color: Theme.stroke
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 6
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    VEyebrow { Layout.fillWidth: true; text: qsTr("信号") }
+                                    // 刷新显示器状态: Windows HDR, refresh rate and variable refresh are
+                                    // read on events only (startup, a display or monitor change, the
+                                    // 可变刷新 switch turned on); this asks the driver again.
+                                    Item {
+                                        implicitWidth: 22; implicitHeight: 22
+                                        VButton {
+                                            objectName: "pro-display-refresh"
+                                            anchors.fill: parent
+                                            visible: !veyra.displayChecking
+                                            icon: true; ghost: true; iconName: "refresh"; tip: qsTr("刷新显示器状态")
+                                            onClicked: veyra.recheckDisplay()
+                                        }
+                                        VSpinner { anchors.centerIn: parent; visible: veyra.displayChecking }
+                                    }
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: 14
+                                    rowSpacing: 4
+                                    Text { text: qsTr("输入"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: veyra.sourceSummary.length > 0
+                                              ? veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(2)
+                                              : "—"
+                                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                    Text { text: qsTr("输出"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: veyra.outputSummary.length > 0 ? veyra.outputSummary : "—"
+                                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                    Text { text: qsTr("光流"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: veyra.flowBackend.length > 0 ? veyra.flowBackend : qsTr("未执行")
+                                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                    Text { text: qsTr("色彩"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: veyra.colorStatus.length > 0 ? veyra.colorStatus : "—"
+                                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                        elide: Text.ElideRight
+                                    }
+                                    // The shown monitor: the video's while playing, otherwise the window's.
+                                    Text { text: qsTr("系统 HDR"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        objectName: "pro-display-hdr"
+                                        Layout.fillWidth: true
+                                        text: veyra.displayHdr > 0 ? qsTr("开") : veyra.displayHdr === 0 ? qsTr("关") : qsTr("未知")
+                                        color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                    Text { text: qsTr("可变刷新"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        objectName: "pro-display-vrr"
+                                        Layout.fillWidth: true
+                                        text: veyra.vrrSummary + (veyra.displayRefreshHz > 0 ? " · " + veyra.displayRefreshHz.toFixed(0) + " Hz" : "")
+                                        color: veyra.vrrState >= 4 ? Theme.ok : Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                        elide: Text.ElideRight
+                                    }
+                                    // Network / server playback (#48): buffer, download speed, reconnects.
+                                    Text { visible: veyra.networkActive; text: qsTr("网络"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                    Text {
+                                        objectName: "pro-network-summary"
+                                        visible: veyra.networkActive
+                                        Layout.fillWidth: true
+                                        text: veyra.networkSummary
+                                        color: veyra.networkHolding ? Theme.warn : Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignRight
+                                        // The card is narrow: the three figures wrap instead of losing the last one.
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 3
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Item { Layout.fillHeight: true }
+                            }
+                        }
+
+                        // Card 2: per-stage GPU cost. Only stages the engine actually timed are
+                        // listed; a stage with no measurement is drawn as unmeasured.
+                        Rectangle {
+                            id: meter2
+                            objectName: "pro-meter-stages"
+                            // Too narrow for label, bar and value side by side in two columns: the
+                            // bars and the budget note go, the values stay.
+                            readonly property bool narrow: width < 380
+                            clip: true
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 300
+                            radius: Theme.rCard
+                            implicitHeight: children[0].implicitHeight + 28
+                            color: Theme.card
+                            border.width: 1
+                            border.color: Theme.stroke
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 5
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    VEyebrow { text: qsTr("GPU 阶段耗时 · 最近一秒平均"); Layout.fillWidth: true }
+                                    Text {
+                                        visible: !meter2.narrow
+                                        text: qsTr("预算 ") + veyra.stageBudgetMs.toFixed(1) + qsTr(" ms / 源帧")
+                                        color: Theme.t3
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                    }
+                                }
+                                // Switch to one column when two complete translated readings do not fit.
+                                GridLayout {
+                                    id: stageGrid
+                                    objectName: "pro-stage-grid"
+                                    // The label column fits the longest stage name in the interface
+                                    // language (52px held two Chinese characters; translations run longer).
+                                    FontMetrics { id: stageLabelMetrics; font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall }
+                                    readonly property real stageLabelWidth: {
+                                        let w = 52
+                                        for (const r of veyra.stageTimings) w = Math.max(w, Math.ceil(stageLabelMetrics.advanceWidth(r.label || "")) + 6)
+                                        return w
+                                    }
+                                    // The value column fits "000.0 ms" and the unmeasured word in the interface
+                                    // language (a fixed 48px let the English "Not measured" run out of the card).
+                                    FontMetrics { id: stageValueMetrics; font.family: Theme.fontMono; font.pixelSize: 11 }
+                                    readonly property real stageValueWidth: Math.min(120, Math.ceil(Math.max(stageValueMetrics.advanceWidth("000.0 ms"), stageValueMetrics.advanceWidth(qsTr("未测量")))) + 2)
+                                    Layout.fillWidth: true
+                                    columns: meter2.width - 28 >= 2 * (stageLabelWidth + stageValueWidth + 16) + 16 ? 2 : 1
+                                    columnSpacing: 16
+                                    rowSpacing: 6
+                                    flow: GridLayout.TopToBottom
+                                    rows: Math.max(1, Math.ceil(veyra.stageTimings.length / columns))
+                                // The model is the row count, not the list: the list is a new array on
+                                // every snapshot, and a list model rebuilt the rows each time, so every
+                                // bar restarted from 0 (the 0 / 5.8 / 0 / 5.8 flicker in the field).
+                                Repeater {
+                                    model: veyra.stageTimings.length
+                                    delegate: RowLayout {
+                                        id: stageRow
+                                        required property int index
+                                        readonly property var modelData: veyra.stageTimings[index] || ({ label: "", ms: 0, fraction: 0, measured: false, color: "transparent" })
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        spacing: 8
+                                        Text {
+                                            Layout.preferredWidth: stageGrid.stageLabelWidth
+                                            Layout.minimumWidth: Math.min(stageGrid.stageLabelWidth, Math.max(0, stageRow.width - stageGrid.stageValueWidth - 16))
+                                            text: modelData.label
+                                            color: Theme.t2
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsSmall
+                                            elide: Text.ElideRight
+                                        }
+                                        Item {
+                                            Layout.fillWidth: true
+                                            visible: !meter2.narrow
+                                            implicitHeight: 5
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width
+                                                height: 5
+                                                radius: 9
+                                                color: Qt.rgba(1, 1, 1, 0.08)
+                                                Rectangle {
+                                                    objectName: "stage-bar-fill"
+                                                    width: root.barsArmed ? Math.round(parent.width * (root.barsSettled ? liveFraction.value : Math.max(0, Math.min(1, modelData.fraction)))) : 0
+                                                    height: parent.height
+                                                    radius: 9
+                                                    color: modelData.color
+                                                    VTelemetryValue {
+                                                        id: liveFraction
+                                                        targetValue: Math.max(0, Math.min(1, modelData.fraction))
+                                                        animate: root.barsSettled && stageRow.visible && !Theme.reduced
+                                                        duration: 800
+                                                    }
+                                                    Behavior on width { enabled: stageRow.visible && !root.barsSettled; SequentialAnimation {
+                                                        PauseAnimation { duration: root.barsSettled ? 0 : Theme.d(120 + stageRow.index * 60) }
+                                                        NumberAnimation { duration: Theme.d(800); easing.bezierCurve: Theme.springSoft } } }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            Layout.preferredWidth: stageRow.parent ? stageRow.parent.stageValueWidth : 48
+                                            Layout.minimumWidth: Math.min(stageGrid.stageValueWidth, stageRow.width * 0.54)
+                                            elide: Text.ElideRight
+                                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : qsTr("未测量")
+                                            HoverHandler { id: stageValueHover }
+                                            ToolTip.visible: stageValueHover.hovered && modelData.measured
+                                            ToolTip.text: qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
+                                            color: modelData.measured ? Theme.t1 : Theme.t3
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
+                                }
+                                Item { Layout.fillHeight: true }
+                            }
+                        }
+
+                        // Card 3: frame rate and cadence.
+                        Rectangle {
+                            id: meter3
+                            readonly property bool wide: width >= 380
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 230
+                            radius: Theme.rCard
+                            implicitHeight: children[0].implicitHeight + 28
+                            color: Theme.card
+                            border.width: 1
+                            border.color: Theme.stroke
+                            ColumnLayout {
+                                id: meter3Content
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 6
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        spacing: 6
+                                        VEyebrow { text: qsTr("帧率与节奏") }
+
+                                        // The submit rate is the headline, as an overlay such as RTSS shows
+                                        // it: both count Present calls. Panel scanout is not measured, so
+                                        // there is no separate display rate (it only ever said 未测). The
+                                        // 1% low is the 99th-percentile present interval of the last 10 s.
+                                        RowLayout {
+                                            spacing: 6
+                                            Text {
+                                                objectName: "fps-submit"
+                                                text: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测")
+                                                color: veyra.submitFpsKnown ? Theme.ok : Theme.t3
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 22
+                                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                            }
+                                            Text { text: veyra.submitFpsLabel + " fps"; color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                            Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
+                                            Text {
+                                                objectName: "fps-low1"
+                                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                                color: Theme.t1
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
+                                            }
+                                            Text { text: qsTr("1% low"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                        }
+                                        // Frame-time line (design .spark): submit interval over the last
+                                        // 12 s, the dashed line is the source frame budget.
+                                        Canvas {
+                                            id: spark
+                                            objectName: "fps-sparkline"
+                                            visible: meter3.wide
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 24
+                                            readonly property var points: veyra.frameTimes
+                                            onPointsChanged: requestPaint()
+                                            onWidthChanged: requestPaint()
+                                            onPaint: {
+                                                const g = getContext("2d"); g.reset()
+                                                const pts = points || []
+                                                const budget = veyra.stageBudgetMs
+                                                if (pts.length < 2) return
+                                                let lo = budget > 0 ? budget : pts[0], hi = lo
+                                                for (const v of pts) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+                                                const pad = Math.max(0.5, (hi - lo) * 0.2); lo -= pad; hi += pad
+                                                const y = v => height - 2 - (v - lo) / (hi - lo) * (height - 4)
+                                                if (budget > 0) {
+                                                    g.strokeStyle = Qt.rgba(1, 1, 1, 0.12); g.lineWidth = 1; g.setLineDash([3, 3])
+                                                    g.beginPath(); g.moveTo(0, y(budget)); g.lineTo(width, y(budget)); g.stroke(); g.setLineDash([])
+                                                }
+                                                const x = i => i / 47 * width + (48 - pts.length) / 47 * width
+                                                const grad = g.createLinearGradient(0, 0, 0, height)
+                                                grad.addColorStop(0, Qt.rgba(61 / 255, 220 / 255, 132 / 255, 0.25)); grad.addColorStop(1, Qt.rgba(61 / 255, 220 / 255, 132 / 255, 0))
+                                                g.beginPath(); pts.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)))
+                                                g.lineTo(x(pts.length - 1), height); g.lineTo(x(0), height); g.closePath(); g.fillStyle = grad; g.fill()
+                                                g.beginPath(); pts.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)))
+                                                g.strokeStyle = Theme.ok; g.lineWidth = 1.5; g.stroke()
+                                            }
+                                        }
+                                        GridLayout {
+                                            visible: meter3.wide
+                                            Layout.fillWidth: true
+                                            columns: 2
+                                            columnSpacing: 14
+                                            rowSpacing: 3
+                                            Text { text: qsTr("进程内待呈现"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测")
+                                                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                                horizontalAlignment: Text.AlignRight
+                                            }
+                                            Text { text: qsTr("跳过源帧"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: String(veyra.skippedFrames)
+                                                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                                                horizontalAlignment: Text.AlignRight
+                                            }
+                                        }
+                                        PerfOrbs { visible: !meter3.wide; size: 38; spacing: 6 }
+                                    }
+                                    PerfOrbs { visible: meter3.wide; size: 50; Layout.alignment: Qt.AlignVCenter }
+                                }
+                                StatusSummary { Layout.fillWidth: true }
+                            }
+                        }
+                    }
 
                     // --- 画质 -------------------------------------------------
                     ColumnLayout {
                         id: qualityCol
                         Layout.fillWidth: true
                         spacing: 6
-                        visible: root.tab === "quality"
+                        visible: root.qualityTab
 
                         // The design builds the inspector from accordion cards, not
                         // flat rows: an icon, a title, a live summary line, a switch
                         // and a chevron, with nested groups inside.
                         VAccordion {
                             objectName: "list-video-denoise"
+                            id: denoiseCard
+                            visible: root.tab === "denoise"
+                            open: true
                             Layout.fillWidth: true
                             glyph: "sparkles"
                             hue: "#62CDB7"
@@ -1502,6 +1692,9 @@ VPage {
                         // input conversion, in front of SR, so jaggies are never enlarged.
                         VAccordion {
                             objectName: "list-anti-alias"
+                            id: aaCard
+                            visible: root.tab === "edges"
+                            open: true
                             Layout.fillWidth: true
                             glyph: "type"
                             hue: "#7FD4FF"
@@ -1520,6 +1713,7 @@ VPage {
                         VAccordion {
                             id: srCard
                             objectName: "list-sr"
+                            visible: root.tab === "upscale"
                             Layout.fillWidth: true
                             glyph: "sparkles"
                             hue: "#4F7BFF"
@@ -1578,6 +1772,8 @@ VPage {
                         VAccordion {
                             id: hdrCard
                             objectName: "list-video-hdr"
+                            visible: root.tab === "hdr"
+                            open: true
                             Layout.fillWidth: true
                             glyph: "sun"
                             hue: "#E58BD9"
@@ -1625,6 +1821,7 @@ VPage {
                         VAccordion {
                             id: nrStage
                             objectName: "list-nr-stage"
+                            visible: root.tab === "enhance"
                             Layout.fillWidth: true
                             glyph: "wand"
                             hue: Theme.accent
@@ -1802,6 +1999,8 @@ VPage {
                         VAccordion {
                             id: beautyStage
                             objectName: "list-beauty-stage"
+                            visible: root.tab === "face"
+                            open: true
                             Layout.fillWidth: true
                             glyph: "heart"
                             hue: "#FF8FBF"
@@ -2087,7 +2286,6 @@ VPage {
                 }
             }
 
-            // .insp-foot
             RowLayout {
                 objectName: "pro-inspector-footer"
                 Layout.fillWidth: true
@@ -2116,8 +2314,9 @@ VPage {
                     objectName: "pro-reset-current-page"
                     Layout.alignment: Qt.AlignTop
                     ghost: true
-                    text: qsTr("重置本页")
-                    onClicked: veyra.resetCurrentPage()
+                    text: qsTr("Reset all effects")
+                    tip: qsTr("Turns every effect off and back to its defaults")
+                    onClicked: resetConfirm.open()
                 }
             }
         }
@@ -2126,7 +2325,7 @@ VPage {
     // Test hook (--menu, motion probe "menu"): open a header menu from its button.
     function openTestMenu(name) {
         if (name === "source") sourceMenu.openAt(sourceBtn, "down")
-        else if (name === "preset") presetMenu.openAt(presetBtn, "down")
+        else if (name === "preset") presetMenu.openAt(presetBtn, "up")
     }
     readonly property real testMenuScale: sourceMenu.motionScale
 
@@ -2218,12 +2417,39 @@ VPage {
         }
     }
 
-    // [data-in] entrance order from pages-pro.js.
+    // Virtual camera and instant replay, switched from the top row.
+    VMenu {
+        id: shareMenu
+        objectName: "pro-share-menu"
+        title: qsTr("Share")
+        items: [
+            { label: qsTr("虚拟摄像机"), note: qsTr("Use the enhanced picture in OBS and other apps"),
+              icon: "video", checked: veyra.virtualCameraEnabled, act: "camera" },
+            { label: qsTr("即时回放"), note: qsTr("Keep the last moments in memory to save on demand"),
+              icon: "clock", checked: veyra.replayEnabled, act: "replay" },
+            { sep: true },
+            { label: qsTr("Recording & output settings…"), icon: "settings", act: "settings" }
+        ]
+        onPicked: (i, o) => {
+            if (o.act === "camera") veyra.setVirtualCameraEnabled(!veyra.virtualCameraEnabled)
+            else if (o.act === "replay") veyra.setPreference("replayEnabled", !veyra.replayEnabled)
+            else if (o.act === "settings") root.requestPage("set")
+        }
+    }
+
+    VConfirm {
+        id: resetConfirm
+        objectName: "pro-reset-confirm"
+        title: qsTr("Reset all effects?")
+        text: qsTr("Every effect is switched off and returns to its default settings. Saved presets are not changed.")
+        acceptText: qsTr("Reset")
+        rejectText: qsTr("Cancel")
+        onAccepted: veyra.resetCurrentPage()
+    }
+
+    // Entrance order.
     VRise { id: headRise; target: head; d: 0 }
     readonly property alias probeRise: headRise
     VRise { target: vwrap; d: 1 }
-    VRise { target: meter1; d: 2 }
-    VRise { target: meter2; d: 3 }
-    VRise { target: meter3; d: 4 }
-    VRise { target: insp; d: 2 }
+    VRise { target: dock; d: 2 }
 }

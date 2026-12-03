@@ -52,82 +52,58 @@ VPage {
         { id: "about", label: qsTr("关于"), icon: "info" }
     ]
 
-    // --- nav ---------------------------------------------------------------
-    Rectangle {
+    // --- categories: a row of chips across the top -------------------------------
+    Item {
         id: navCard
-        anchors.left: parent.left
-        anchors.leftMargin: 14
+        objectName: "settings-navigation"
+        // The same centred column as the settings below.
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 14
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        width: 220
-        radius: Theme.rCard
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.stroke
-
-        Flickable {
-            id: navScroll
-            objectName: "settings-navigation"
-            anchors.fill: parent
-            anchors.margins: 10
-            contentWidth: width
-            contentHeight: navColumn.implicitHeight
-            flickableDirection: Flickable.VerticalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            ScrollBar.vertical: VScrollBar { }
-        }
-        ColumnLayout {
-            id: navColumn
-            parent: navScroll.contentItem
-            width: navScroll.width - (navScroll.contentHeight > navScroll.height ? 8 : 0)
-            spacing: 2
-            VH2 { text: qsTr("设置"); Layout.margins: 8 }
-            Item { implicitHeight: 6 }
-            Repeater {
-                model: root.sections
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 36
-                    radius: 9
-                    color: root.section === modelData.id ? Theme.card3
-                         : navHover.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
-                    Behavior on color { ColorAnimation { duration: Theme.d(200) } }
-                    // .setnav button: icon, 10px, label.
-                    RowLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-                        VIcon {
-                            name: modelData.icon
-                            size: 15
-                            color: modelData.tint !== undefined ? modelData.tint : navLabel.color
+        anchors.topMargin: 16
+        width: Math.min(parent.width - 32, 760)
+        height: navRow.implicitHeight
+        // Chips wrap onto a second row in a narrow window.
+        Flow {
+                id: navRow
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: root.sections
+                    delegate: Rectangle {
+                        id: chip
+                        required property var modelData
+                        readonly property bool current: root.section === modelData.id
+                        objectName: "settings-tab-" + modelData.id
+                        width: chipRow.implicitWidth + 30
+                        height: 40
+                        radius: 20
+                        color: current ? Theme.accent : chipHover.hovered ? Theme.card2 : Theme.card
+                        border.width: current ? 0 : 1
+                        border.color: Theme.stroke
+                        Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+                        Row {
+                            id: chipRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            VIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: chip.modelData.icon
+                                size: 15
+                                color: chip.current ? Theme.accentInk : Theme.t2
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: chip.modelData.label
+                                color: chip.current ? Theme.accentInk : Theme.t1
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: chip.current ? Font.DemiBold : Font.Medium
+                            }
                         }
-                        Text {
-                            id: navLabel
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            elide: Text.ElideRight
-                            text: modelData.label
-                            color: root.section === modelData.id ? Theme.t1 : Theme.t2
-                            font.family: Theme.fontUi
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
+                        HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.section = chip.modelData.id }
                     }
-                    ToolTip.visible: navHover.hovered && navLabel.truncated
-                    ToolTip.text: navLabel.text
-                    ToolTip.delay: 500
-                    HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.section = modelData.id }
                 }
-            }
         }
     }
 
@@ -135,17 +111,11 @@ VPage {
     Rectangle {
         id: bodyCard
         anchors.left: parent.left
-        anchors.leftMargin: 14 + 220 + 10
         anchors.right: parent.right
-        anchors.rightMargin: 14
-        anchors.top: parent.top
-        anchors.topMargin: 14
+        anchors.top: navCard.bottom
+        anchors.topMargin: 8
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        radius: Theme.rCard
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.stroke
+        color: "transparent"
         clip: true
 
         Flickable {
@@ -157,10 +127,10 @@ VPage {
 
             ColumnLayout {
                 id: body
-                x: 26
+                x: Math.max(16, (parent.width - width) / 2)
                 y: 22
                 // .setbody section { max-width: 720px }
-                width: Math.min(parent.width - 52, 720)
+                width: Math.min(parent.width - 32, 760)
                 spacing: 12
 
                 // --- 外观 ---
@@ -186,7 +156,7 @@ VPage {
                                 objectName: "set-accent"
                                 spacing: 10
                                 Repeater {
-                                    model: [{ id: "blue", tip: qsTr("Blue") }, { id: "teal", tip: qsTr("Teal") },
+                                    model: [{ id: "lime", tip: qsTr("Lime") }, { id: "blue", tip: qsTr("Blue") }, { id: "teal", tip: qsTr("Teal") },
                                             { id: "violet", tip: qsTr("Violet") }, { id: "amber", tip: qsTr("Amber") },
                                             { id: "white", tip: qsTr("White") }]
                                     delegate: Rectangle {

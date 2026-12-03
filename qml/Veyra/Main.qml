@@ -42,6 +42,9 @@ Window {
     readonly property int controllerInset: controllerPanel.rightInset
     readonly property int videoAreaWidth: Math.max(0, width - controllerInset)
     readonly property int pagesTop: fullscreen ? 0 : Theme.titleBarHeight
+    // The navigation rail takes the left edge outside fullscreen.
+    readonly property int pagesLeft: fullscreen ? 0 : Theme.railWidth
+    onPagesLeftChanged: Qt.callLater(videoHost.syncRect)
     onControllerInsetChanged: Qt.callLater(videoHost.syncRect)
 
     function toggleMaximized() {
@@ -56,7 +59,7 @@ Window {
     // colour picked there lives for the session (SettingsPage sets Theme.accentName).
     Binding {
         target: Theme; property: "accentName"
-        value: veyra.preferences.accent === "orange" ? "amber" : (veyra.preferences.accent || "blue")
+        value: veyra.preferences.accent === "orange" ? "amber" : (veyra.preferences.accent || "lime")
         when: !Theme.accentSession
     }
 
@@ -107,25 +110,37 @@ Window {
         color: Theme.videoBlack
     }
 
-    TitleBar {
-        id: titleBar
+    NavRail {
+        id: navRail
         visible: !root.fullscreen
         anchors.left: parent.left
-        anchors.right: parent.right
         anchors.top: parent.top
-        height: Theme.titleBarHeight
-        radius: root.maximized ? 0 : Theme.rWindow
+        anchors.bottom: parent.bottom
+        width: Theme.railWidth
+        cornerRadius: root.maximized ? 0 : Theme.rWindow
         z: 40
         currentPage: root.page
-        maximized: root.maximized
         controllerPanelAvailable: root.controllerEntryAvailable
         controllerPanelOpen: controllerPanel.opened
         onRequestPage: p => root.goPage(p)
+        onRequestMove: if (!root.fullscreen) root.startSystemMove()
+        onRequestControllerPanel: root.toggleControllerPanel()
+    }
+    TitleBar {
+        id: titleBar
+        visible: !root.fullscreen
+        x: Theme.railWidth
+        anchors.top: parent.top
+        width: parent.width - Theme.railWidth
+        height: Theme.titleBarHeight
+        cornerRadius: root.maximized ? 0 : Theme.rWindow
+        z: 40
+        currentPage: root.page
+        maximized: root.maximized
         onRequestMinimize: root.showMinimized()
         onRequestMaximize: root.toggleMaximized()
         onRequestClose: root.close()
         onRequestMove: if (!root.fullscreen) root.startSystemMove()
-        onRequestControllerPanel: root.toggleControllerPanel()
     }
 
     // The one host item for the native video window; main.cpp finds it by name.
@@ -145,7 +160,7 @@ Window {
             return { x: 0, y: 0, width: videoAreaWidth, height: height }
         if (page === "pro") {
             const v = proPage.videoViewport
-            return { x: v.x, y: v.y + pagesTop, width: v.width, height: v.height }
+            return { x: v.x + pagesLeft, y: v.y + pagesTop, width: v.width, height: v.height }
         }
         return { x: 0, y: 0, width: 0, height: 0 }
     }
@@ -153,9 +168,9 @@ Window {
     // Pages live for the whole session; only the visible one owns the picture.
     Item {
         id: pages
-        x: 0
+        x: root.pagesLeft
         y: root.pagesTop
-        width: parent.width - root.controllerInset
+        width: parent.width - root.pagesLeft - root.controllerInset
         height: parent.height - root.pagesTop
         // In fullscreen the picture covers the page; only the quick panel shows.
         visible: !root.fullscreen || root.page === "home" || root.page === "set" || root.quickPanelShown
@@ -385,7 +400,7 @@ Window {
         property bool moving: false
         onPressed: mouse => {
             const p = mapToItem(null, mouse.x, mouse.y)
-            if (root.overVideoCover(p) || (root.quickPanelShown && proPage.overlayContains(p.x, p.y - root.pagesTop))) { mouse.accepted = false; return }
+            if (root.overVideoCover(p) || (root.quickPanelShown && proPage.overlayContains(p.x - root.pagesLeft, p.y - root.pagesTop))) { mouse.accepted = false; return }
             start = Qt.point(mouse.x / width, mouse.y / height)
             drawing = veyra.protectionDrawShape.length > 0
             moving = !drawing && veyra.beginExclusionMove(start.x, start.y)
@@ -505,9 +520,9 @@ Window {
     }
     ConsoleKeymapOverlay {
         id: consoleKeymap
-        x: 0
+        x: root.pagesLeft
         y: root.pagesTop
-        width: parent.width - root.controllerInset
+        width: parent.width - root.pagesLeft - root.controllerInset
         height: parent.height - root.pagesTop
         z: 92
         input: veyra.ps5Input
@@ -585,7 +600,7 @@ Window {
 
     StreamHud {
         id: streamHud
-        x: 16
+        x: root.pagesLeft + 16
         y: root.fullscreen ? 16 : root.pagesTop + 60
         z: 90
     }
