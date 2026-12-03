@@ -309,6 +309,7 @@ class QmlPlayerBridge : public QObject {
 
     Q_PROPERTY(QString appName READ appName CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(QString playliftVersion READ playliftVersion CONSTANT)
 
     // --- playback ----------------------------------------------------------
     Q_PROPERTY(bool deinterlaceAvailable READ deinterlaceAvailable CONSTANT)
@@ -1018,6 +1019,7 @@ public:
     Q_INVOKABLE void openDataFolder();
     QString appName() const;
     QString version() const;
+    QString playliftVersion() const;
 
     // --- property accessors (Q_PROPERTY READ targets) -----------------------
     // Split into read-only and read-write so a reviewer can see at a glance

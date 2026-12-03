@@ -1,13 +1,7 @@
 module Veyra
-FullscreenBackground 1.0 FullscreenBackground.qml
-PortraitBackgroundSettings 1.0 PortraitBackgroundSettings.qml
 CaptureLegacyPicker 1.0 CaptureLegacyPicker.qml
-ScreenCropEditor 1.0 ScreenCropEditor.qml
 FullscreenTimingPanel 1.0 FullscreenTimingPanel.qml
 UpdateBanner 1.0 UpdateBanner.qml
-PlaylistWindow 1.0 PlaylistWindow.qml
-PlaybackRateButton 1.0 PlaybackRateButton.qml
-PlaybackRateDialog 1.0 PlaybackRateDialog.qml
 PerfDiagnosticsDialog 1.0 PerfDiagnosticsDialog.qml
 singleton Theme 1.0 Theme.qml
 VAccordion 1.0 VAccordion.qml
@@ -16,9 +10,6 @@ DialogHost 1.0 DialogHost.qml
 StreamHud 1.0 StreamHud.qml
 VBackdrop 1.0 VBackdrop.qml
 VAccentFill 1.0 VAccentFill.qml
-ClassicIntro 1.0 ClassicIntro.qml
-LightIntro 1.0 LightIntro.qml
-DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
 VCard 1.0 VCard.qml
 VDot 1.0 VDot.qml
@@ -42,7 +33,6 @@ VMenu 1.0 VMenu.qml
 PlayerAudioMenu 1.0 PlayerAudioMenu.qml
 VPage 1.0 VPage.qml
 VRise 1.0 VRise.qml
-CineBar 1.0 CineBar.qml
 FullscreenBar 1.0 FullscreenBar.qml
 ColourCurve 1.0 ColourCurve.qml
 ColourWheel 1.0 ColourWheel.qml
@@ -66,7 +56,6 @@ AnrDownloadRow 1.0 AnrDownloadRow.qml
 NrBlockEqMatrix 1.0 NrBlockEqMatrix.qml
 NrDepthEq 1.0 NrDepthEq.qml
 NrTuningWindow 1.0 NrTuningWindow.qml
-SponsorPanel 1.0 SponsorPanel.qml
 RotateButton 1.0 RotateButton.qml
 
 
@@ -87,12 +76,10 @@ DialogSection 1.0 DialogSection.qml
 DialogGroup 1.0 DialogGroup.qml
 DialogNote 1.0 DialogNote.qml
 DialogTextField 1.0 DialogTextField.qml
-NetworkSourceDialog 1.0 NetworkSourceDialog.qml
 CaptureSourceDialog 1.0 CaptureSourceDialog.qml
 CaptureAutoAdaptPanel 1.0 CaptureAutoAdaptPanel.qml
 AutoTuneDialog 1.0 AutoTuneDialog.qml
 CaptureGuideDialog 1.0 CaptureGuideDialog.qml
-OnboardingGuide 1.0 OnboardingGuide.qml
 DynamicHudRow 1.0 DynamicHudRow.qml
 Ps5SourceDialog 1.0 Ps5SourceDialog.qml
 Ps5LoginPinDialog 1.0 Ps5LoginPinDialog.qml
@@ -111,11 +98,11 @@ StatusCard 1.0 StatusCard.qml
 StepTabs 1.0 StepTabs.qml
 ConsolePadLabels 1.0 ConsolePadLabels.qml
 ConsoleKeymapOverlay 1.0 ConsoleKeymapOverlay.qml
-PcSourceDialog 1.0 PcSourceDialog.qml
 XboxSourceDialog 1.0 XboxSourceDialog.qml
-ScreenSourceDialog 1.0 ScreenSourceDialog.qml
-SubtitleSettingsDialog 1.0 SubtitleSettingsDialog.qml
-LiveTranslationDialog 1.0 LiveTranslationDialog.qml
 AudioSettingsDialog 1.0 AudioSettingsDialog.qml
 SavePresetDialog 1.0 SavePresetDialog.qml
 ManagePresetsDialog 1.0 ManagePresetsDialog.qml
+TitleBar 1.0 TitleBar.qml
+LiveBar 1.0 LiveBar.qml
+SourceCard 1.0 SourceCard.qml
+NavRail 1.0 NavRail.qml

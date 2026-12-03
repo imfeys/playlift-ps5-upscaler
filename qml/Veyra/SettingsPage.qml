@@ -1,12 +1,7 @@
-// 设置, rebuilt from the design (pages-b.js PAGES.set + pages.css .set).
-//
-// Design: a 220px nav column (外观 / 启动与窗口 / 播放 / 音频 / 性能 / 兼容 /
-// PS5 串流 / 快捷键 / 组件与许可 / 关于 / 赞助作者; split 2026-10-05 because one page held
-// almost every setting) and a large body. The design deliberately has NO
-// capture-card section here: capture settings live in the capture dialog.
-//
-// Rows that would need engine support this build does not have say so, rather than
-// being drawn as switches that would do nothing.
+// Settings: category chips across the top and one section at a time in a centred
+// column. Capture-card settings live in the capture dialog; PS5 pairing in the PS5
+// dialog. File, network, subtitle, Xbox and sponsor sections of Veyra are not part
+// of PlayLift.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,7 +9,6 @@ import QtQuick.Layouts
 VPage {
     id: root
     signal requestPage(string page)
-    property Item fullscreenBackground
     property var fullscreenDisplays: []
     property bool dockPinned: false
 
@@ -26,12 +20,11 @@ VPage {
         capturingKey = ""
         if (settingsBodyScroll) settingsBodyScroll.contentY = settingsBodyScroll.originY
         if (section === "ps5") veyra.ps5Load()
-        if (section === "xbox") veyra.xbox?.load()
         // M32: the section's groups redraw one after another (pages-b.js
         // render(true): 480 ms, i*40 ms, y 12).
         Qt.callLater(() => stagger(sectionColumns[section] || null))
     }
-    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, sub: secSub, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
+    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, keys: secKeys, comp: secComp, about: secAbout })
     readonly property var portableUpdate: veyra.updates.portable
     Component { id: staggerComp; VRise.Stagger {} }
     function stagger(col) {
@@ -50,95 +43,67 @@ VPage {
         { id: "window", label: qsTr("启动与窗口"), icon: "appwin" },
         { id: "play",   label: qsTr("播放与解码"), icon: "play" },
         { id: "record", label: qsTr("录制与摄像机"), icon: "video" },
-        { id: "sub",    label: qsTr("字幕与翻译"), icon: "type" },
         { id: "audio",  label: qsTr("音频"), icon: "vol" },
         { id: "perf",   label: qsTr("性能与诊断"), icon: "gauge" },
         { id: "compat", label: qsTr("兼容"), icon: "monitor" },
         { id: "ps5",   label: qsTr("PS5 串流"), icon: "gamepad" },
-        { id: "xbox",  label: qsTr("Xbox 串流"), icon: "gamepad" },
         { id: "keys",  label: qsTr("快捷键"), icon: "zap" },
         { id: "comp",  label: qsTr("组件与许可"), icon: "box" },
-        { id: "about", label: qsTr("关于"), icon: "info" },
-        // The one entry with a coloured icon, so it can be found.
-        { id: "sponsor", label: qsTr("赞助作者"), icon: "heart", tint: "#FF6B81" }
-    ].filter(entry => entry.id !== "xbox" || !!veyra.xbox)
+        { id: "about", label: qsTr("关于"), icon: "info" }
+    ]
 
-    // --- nav ---------------------------------------------------------------
-    Rectangle {
+    // --- categories: a row of chips across the top -------------------------------
+    Item {
         id: navCard
-        anchors.left: parent.left
-        anchors.leftMargin: 14
+        objectName: "settings-navigation"
+        // The same centred column as the settings below.
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        width: 220
-        radius: Theme.rCard
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.stroke
-
-        Flickable {
-            id: navScroll
-            objectName: "settings-navigation"
-            anchors.fill: parent
-            anchors.margins: 10
-            contentWidth: width
-            contentHeight: navColumn.implicitHeight
-            flickableDirection: Flickable.VerticalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            ScrollBar.vertical: VScrollBar { }
-        }
-        ColumnLayout {
-            id: navColumn
-            parent: navScroll.contentItem
-            width: navScroll.width - (navScroll.contentHeight > navScroll.height ? 8 : 0)
-            spacing: 2
-            VH2 { text: qsTr("设置"); Layout.margins: 8 }
-            Item { implicitHeight: 6 }
-            Repeater {
-                model: root.sections
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 36
-                    radius: 9
-                    color: root.section === modelData.id ? Theme.card3
-                         : navHover.hovered ? Theme.tint(0.05) : "transparent"
-                    Behavior on color { ColorAnimation { duration: Theme.d(200) } }
-                    // .setnav button: icon, 10px, label.
-                    RowLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-                        VIcon {
-                            name: modelData.icon
-                            size: 15
-                            color: modelData.tint !== undefined ? modelData.tint : navLabel.color
+        anchors.topMargin: 16
+        width: Math.min(parent.width - 32, 760)
+        height: navRow.implicitHeight
+        // Chips wrap onto a second row in a narrow window.
+        Flow {
+                id: navRow
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: root.sections
+                    delegate: Rectangle {
+                        id: chip
+                        required property var modelData
+                        readonly property bool current: root.section === modelData.id
+                        objectName: "settings-tab-" + modelData.id
+                        width: chipRow.implicitWidth + 30
+                        height: 40
+                        radius: 20
+                        color: current ? Theme.accent : chipHover.hovered ? Theme.card2 : Theme.card
+                        border.width: current ? 0 : 1
+                        border.color: Theme.stroke
+                        Behavior on color { ColorAnimation { duration: Theme.d(Theme.durFast) } }
+                        Row {
+                            id: chipRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            VIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: chip.modelData.icon
+                                size: 15
+                                color: chip.current ? Theme.accentInk : Theme.t2
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: chip.modelData.label
+                                color: chip.current ? Theme.accentInk : Theme.t1
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: chip.current ? Font.DemiBold : Font.Medium
+                            }
                         }
-                        Text {
-                            id: navLabel
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            elide: Text.ElideRight
-                            text: modelData.label
-                            color: root.section === modelData.id ? Theme.t1 : Theme.t2
-                            font.family: Theme.fontUi
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
+                        HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: root.section = chip.modelData.id }
                     }
-                    ToolTip.visible: navHover.hovered && navLabel.truncated
-                    ToolTip.text: navLabel.text
-                    ToolTip.delay: 500
-                    HoverHandler { id: navHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.section = modelData.id }
                 }
-            }
         }
     }
 
@@ -146,17 +111,11 @@ VPage {
     Rectangle {
         id: bodyCard
         anchors.left: parent.left
-        anchors.leftMargin: 14 + 220 + 10
         anchors.right: parent.right
-        anchors.rightMargin: 14
-        anchors.top: parent.top
-        anchors.topMargin: root.dockPinned ? 60 : 14
+        anchors.top: navCard.bottom
+        anchors.topMargin: 8
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 14
-        radius: Theme.rCard
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.stroke
+        color: "transparent"
         clip: true
 
         Flickable {
@@ -168,10 +127,10 @@ VPage {
 
             ColumnLayout {
                 id: body
-                x: 26
+                x: Math.max(16, (parent.width - width) / 2)
                 y: 22
                 // .setbody section { max-width: 720px }
-                width: Math.min(parent.width - 52, 720)
+                width: Math.min(parent.width - 32, 760)
                 spacing: 12
 
                 // --- 外观 ---
@@ -189,98 +148,40 @@ VPage {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                     }
-                    Loader {
-                        Layout.fillWidth: true
-                        active: !!root.fullscreenBackground && root.section === "look"
-                        sourceComponent: Component {
-                            PortraitBackgroundSettings { controller: root.fullscreenBackground }
-                        }
-                    }
                     VGroup {
-                        // 经典 (default), 浅色 (light paper), or 日落 (dusk twilight).
-                        VRow {
-                            label: qsTr("界面配色")
-                            hint: qsTr("经典：黑灰暗房配色（默认）；浅色：低眩光纸白配色；日落：深靛紫与日落渐变")
-                            VSeg {
-                                objectName: "set-palette"
-                                options: [
-                                    { id: "classic", label: qsTr("经典") },
-                                    { id: "light", label: qsTr("浅色") },
-                                    { id: "dusk", label: qsTr("日落") }
-                                ]
-                                current: (veyra.preferences.palette === "light" || veyra.preferences.palette === "dusk")
-                                         ? veyra.preferences.palette : "classic"
-                                onPicked: id => veyra.setPreference("palette", id)
-                            }
-                        }
-                        // Each palette has its own startup intro (ClassicIntro / LightIntro / DuskIntro).
-                        VRow {
-                            label: qsTr("启动动画")
-                            hint: qsTr("打开软件时播放对应配色的开启动画，单击或按任意键可跳过")
-                            VSwitch {
-                                objectName: "set-intro"
-                                checked: veyra.preferences.introAnimation !== false
-                                onToggled: checked => veyra.setPreference("introAnimation", checked)
-                            }
-                        }
-                        // This saved switch controls future launches. The corner button
-                        // stops only the current launch and leaves this preference intact.
-                        VRow {
-                            label: qsTr("启动音乐")
-                            hint: typeof vyMusic !== "undefined" && vyMusic.available
-                                  ? qsTr("每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次")
-                                  : qsTr("未找到音乐文件：程序目录下的 media/startup-music.mp3")
-                            VSwitch {
-                                objectName: "set-intro-music"
-                                checked: veyra.preferences.introMusic === true
-                                onToggled: checked => {
-                                    veyra.setPreference("introMusic", checked)
-                                    if (!checked && typeof vyMusic !== "undefined") vyMusic.pause()
-                                }
-                            }
-                        }
-                        VRow {
-                            label: qsTr("页面切换栏")
-                            hint: qsTr("平时隐藏；鼠标碰到窗口顶部时弹下来")
-                            VSeg {
-                                objectName: "set-dock"
-                                options: [{ id: "auto", label: qsTr("自动隐藏") }, { id: "always", label: qsTr("始终显示") }]
-                                current: veyra.preferences.dockPinned === true ? "always" : "auto"
-                                onPicked: id => veyra.setPreference("dockPinned", id === "always")
-                            }
-                        }
                         VRow {
                             label: qsTr("强调色")
                             hint: qsTr("开关、进度、选中状态")
-                            // .swatch: two colour dots, the chosen one ringed and 1.12x.
                             Row {
                                 objectName: "set-accent"
                                 spacing: 10
                                 Repeater {
-                                    model: [{ id: "orange", c: "#FF8A3D", lightC: "#E56717", tip: qsTr("橙色"), lightTip: qsTr("琥珀橙"), duskTip: qsTr("日落渐变") },
-                                            { id: "white", c: "#F3F3F5", lightC: "#1A1E28", tip: qsTr("白色光晕"), lightTip: qsTr("石墨黑"), duskTip: qsTr("白色光晕") }]
+                                    model: [{ id: "lime", tip: qsTr("Lime") }, { id: "blue", tip: qsTr("Blue") }, { id: "teal", tip: qsTr("Teal") },
+                                            { id: "violet", tip: qsTr("Violet") }, { id: "amber", tip: qsTr("Amber") },
+                                            { id: "white", tip: qsTr("White") }]
                                     delegate: Rectangle {
                                         id: swatch
                                         required property var modelData
-                                        readonly property bool on: (veyra.preferences.accent || "orange") === modelData.id
+                                        readonly property bool on: Theme.accentName === modelData.id
                                         objectName: "set-accent-" + modelData.id
-                                        width: 24; height: 24; radius: 12
-                                        color: Theme.dusk ? "#FFF6FB" : Theme.light ? modelData.lightC : modelData.c
-                                        gradient: Theme.dusk && modelData.id === "orange" ? sunset : undefined
-                                        Gradient {
-                                            id: sunset
-                                            orientation: Gradient.Horizontal
-                                            GradientStop { position: 0.0; color: Theme.accentFrom }
-                                            GradientStop { position: 1.0; color: Theme.accentTo }
-                                        }
+                                        width: 22; height: 22; radius: 11
+                                        color: Theme.accents[modelData.id].c
                                         border.width: 2
-                                        border.color: on ? (Theme.light ? Theme.accent : "#FFFFFF") : (Theme.light ? Theme.stroke2 : "transparent")
+                                        border.color: on ? Theme.t1 : "transparent"
                                         scale: on ? 1.12 : 1
-                                        Behavior on scale { NumberAnimation { duration: Theme.d(400); easing.bezierCurve: Theme.spring } }
+                                        Behavior on scale { NumberAnimation { duration: Theme.d(200) } }
                                         HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
-                                        TapHandler { onTapped: veyra.setPreference("accent", modelData.id) }
+                                        TapHandler {
+                                            onTapped: {
+                                                // An older runtime only saves orange / white: keep the
+                                                // choice for this session instead of ignoring the click.
+                                                const saved = veyra.setPreference("accent", modelData.id)
+                                                Theme.accentSession = !saved
+                                                Theme.accentName = modelData.id
+                                            }
+                                        }
                                         ToolTip.visible: swHover.hovered
-                                        ToolTip.text: Theme.dusk ? modelData.duskTip : Theme.light ? modelData.lightTip : modelData.tip
+                                        ToolTip.text: modelData.tip
                                     }
                                 }
                             }
@@ -301,18 +202,6 @@ VPage {
                                 options: [{ id: "1", label: "1" }, { id: "0.1", label: "0.1" }, { id: "0.01", label: "0.01" }]
                                 current: String(veyra.preferences.sliderKeyStep !== undefined ? veyra.preferences.sliderKeyStep : 0.1)
                                 onPicked: id => veyra.setPreference("sliderKeyStep", Number(id))
-                            }
-                        }
-                        VRow {
-                            label: qsTr("背景渐变强度")
-                            hint: Theme.dusk ? qsTr("日落天空的渐变强度，带抖动防色带")
-                                : Theme.light ? qsTr("浅色纸白底上的柔和光影与抖动（防色带）")
-                                : qsTr("深黑底上的极轻渐变与抖动（防色带）")
-                            VSeg {
-                                objectName: "set-backdrop"
-                                options: [{ id: "0", label: qsTr("无") }, { id: "1", label: qsTr("轻") }, { id: "2", label: qsTr("中") }]
-                                current: String(veyra.preferences.backdrop !== undefined ? veyra.preferences.backdrop : 1)
-                                onPicked: id => veyra.setPreference("backdrop", Number(id))
                             }
                         }
                         VRow {
@@ -370,16 +259,15 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("打开时的默认页面")
-                            hint: qsTr("首页 = 选择片源的页面（点顶部 Logo 也能回到这里）")
+                            hint: qsTr("Home = the page where you pick capture card or PS5")
                             VSeg {
                                 objectName: "set-default-page"
                                 options: [
-                                    { id: "home", label: qsTr("首页") },
-                                    { id: "min", label: qsTr("极简模式") },
-                                    { id: "pro", label: qsTr("专业模式") },
+                                    { id: "home", label: qsTr("Home") },
+                                    { id: "pro", label: qsTr("Play") },
                                     { id: "last", label: qsTr("上次") }
                                 ]
-                                current: veyra.defaultPage
+                                current: veyra.defaultPage === "min" ? "pro" : veyra.defaultPage
                                 onPicked: id => veyra.defaultPage = id
                             }
                         }
@@ -441,15 +329,6 @@ VPage {
                                 onToggled: v => veyra.setLaunchAtLogin(v)
                             }
                         }
-                        VRow {
-                            label: qsTr("记住播放位置")
-                            hint: qsTr("重新打开同一个文件时从上次位置继续")
-                            VSwitch {
-                                objectName: "set-resume"
-                                checked: veyra.preferences.rememberPosition !== false
-                                onToggled: checked => veyra.setPreference("rememberPosition", checked)
-                            }
-                        }
                     }
                 }
 
@@ -490,7 +369,7 @@ VPage {
                             label: qsTr("HDR 亮度曲线与杜比视界")
                             hint: qsTr("可在播放画面旁实时看曲线图与高光抽样，调节更直观")
                             VButton {
-                                text: qsTr("前往专业模式调节")
+                                text: qsTr("Adjust on Play")
                                 ghost: true
                                 onClicked: root.requestPage("pro")
                             }
@@ -508,53 +387,6 @@ VPage {
                             label: qsTr("自动去隔行")
                             hint: veyra.deinterlaceAvailable ? qsTr("只处理标记为隔行的视频，优先使用 GPU；软解使用兼容算法。下次打开视频生效。") : qsTr("当前软件包未包含去隔行组件")
                             VSwitch { enabled: veyra.deinterlaceAvailable; checked: veyra.preferences.deinterlace !== false; onToggled: checked => veyra.setPreference("deinterlace",checked) }
-                        }
-                        // Network / server playback (#48). Read when a source opens.
-                        VRow {
-                            label: qsTr("网络缓冲")
-                            hint: qsTr("网络地址、直播与服务器视频先攒一段再播放；服务器速度低于视频码率时暂停缓冲并说明原因，不会报错黑屏。下次打开网络视频生效")
-                            VSeg {
-                                objectName: "set-network-buffer"
-                                options: [{ id: "auto", label: qsTr("自动") }, { id: "off", label: qsTr("关闭", "off") },
-                                          { id: "small", label: qsTr("小") }, { id: "medium", label: qsTr("中") }, { id: "large", label: qsTr("大") }]
-                                current: veyra.preferences.networkBuffer || "auto"
-                                onPicked: id => veyra.setPreference("networkBuffer", id)
-                            }
-                        }
-                        VRow {
-                            label: qsTr("起播预缓冲")
-                            hint: qsTr("开始播放前先攒够的秒数；“跟随缓冲档”按上面的缓冲档位决定。下次打开网络视频生效")
-                            VSelect {
-                                objectName: "set-network-prebuffer"
-                                implicitWidth: 170
-                                options: [{ id: "-1", label: qsTr("跟随缓冲档") }, { id: "0", label: qsTr("不等待") },
-                                          { id: "3", label: qsTr("%1 秒").arg(3) }, { id: "5", label: qsTr("%1 秒").arg(5) },
-                                          { id: "10", label: qsTr("%1 秒").arg(10) }, { id: "20", label: qsTr("%1 秒").arg(20) },
-                                          { id: "30", label: qsTr("%1 秒").arg(30) }]
-                                value: (options.find(o => o.id === (veyra.preferences.networkPrebuffer === undefined ? "-1" : String(veyra.preferences.networkPrebuffer))) || options[0]).label
-                                onPicked: id => veyra.setPreference("networkPrebuffer", Number(id))
-                            }
-                        }
-                        VRow {
-                            label: qsTr("断线自动重连")
-                            hint: qsTr("网络中断后自动重连：点播从断点继续，直播重新连接；关闭后断线即停止。下次打开网络视频生效")
-                            VSwitch {
-                                objectName: "set-network-reconnect"
-                                checked: veyra.preferences.networkAutoReconnect !== false
-                                onToggled: checked => veyra.setPreference("networkAutoReconnect", checked)
-                            }
-                        }
-                        VRow {
-                            label: qsTr("损坏画面处理")
-                            hint: (veyra.preferences.networkCorrupt || "conceal") === "keyframe"
-                                  ? qsTr("等待关键帧 = 丢弃损坏的画面，停在上一帧直到下一个完好的关键帧；只对网络视频与 MPEG-TS 生效")
-                                  : qsTr("保持画面 = 显示解码器修补后的画面，动作不中断；只对网络视频与 MPEG-TS 生效")
-                            VSeg {
-                                objectName: "set-network-corrupt"
-                                options: [{ id: "conceal", label: qsTr("保持画面") }, { id: "keyframe", label: qsTr("等待关键帧") }]
-                                current: veyra.preferences.networkCorrupt || "conceal"
-                                onPicked: id => veyra.setPreference("networkCorrupt", id)
-                            }
                         }
                         VRow {
                             label: qsTr("截图保存位置")
@@ -841,55 +673,6 @@ VPage {
                     }
                 }
 
-                // --- 字幕与翻译 ---
-                ColumnLayout {
-                    id: secSub
-                    Layout.fillWidth: true
-                    spacing: 12
-                    visible: root.section === "sub"
-                    VH1 { text: qsTr("字幕与实时翻译") }
-                    Text {
-                        text: qsTr("配置视频外挂/内嵌字幕外观，以及采集卡主机游戏、外语视频的画面文字 OCR 与语音实时翻译。")
-                        color: Theme.t2
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fsBody
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                    }
-                    VGroup {
-                        VRow {
-                            label: qsTr("字幕默认字号")
-                            hint: qsTr("双行不自动缩小；更多字体、描边与位置样式在字幕设置里")
-                            VSeg {
-                                objectName: "set-subsize"
-                                readonly property int size: veyra.preferences.subtitleSize || 22
-                                options: [{ id: "18", label: qsTr("小") }, { id: "22", label: qsTr("中") }, { id: "28", label: qsTr("大") }]
-                                current: size <= 19 ? "18" : size >= 26 ? "28" : "22"
-                                onPicked: id => veyra.setPreference("subtitleSize", Number(id))
-                            }
-                        }
-                        VRow {
-                            label: qsTr("字幕外观与延时")
-                            hint: qsTr("调整字体、描边、背景半透明与时间偏移")
-                            VButton {
-                                text: qsTr("字幕设置…")
-                                ghost: true
-                                onClicked: veyra.openSubtitleDialog()
-                            }
-                        }
-                        VRow {
-                            visible: (veyra.liveTranslation || null) !== null
-                            label: qsTr("实时翻译（语音 / 画面文字 OCR）")
-                            hint: qsTr("支持本地视频与采集卡主机画面实时翻译，免切窗口")
-                            VButton {
-                                objectName: "set-live-translation"
-                                primary: true
-                                text: qsTr("实时翻译设置…")
-                                onClicked: root.requestPage("translation")
-                            }
-                        }
-                    }
-                }
 
                 // --- 音频 ---
                 ColumnLayout {
@@ -1337,59 +1120,6 @@ VPage {
                     }
                 }
 
-                ColumnLayout {
-                    id: secXbox
-                    Layout.fillWidth: true
-                    spacing: 12
-                    visible: root.section === "xbox"
-                    readonly property var model: veyra.xbox
-                    readonly property var state: model ? model.state : ({})
-                    VH1 { text: qsTr("Xbox 串流") }
-                    VGroup {
-                        VRow {
-                            label: qsTr("账号")
-                            hint: secXbox.state.signedIn ? qsTr("已登录") : qsTr("未登录")
-                            VButton {
-                                objectName: "set-xbox-manage"
-                                text: qsTr("管理")
-                                onClicked: root.requestPage("xbox")
-                            }
-                        }
-                        VRow {
-                            label: qsTr("Xbox 主机")
-                            hint: secXbox.state.lastLabel || qsTr("请选择 Xbox 主机。")
-                        }
-                        VRow {
-                            label: qsTr("手柄")
-                            hint: qsTr("把电脑手柄当作主机上的手柄")
-                            VSwitch {
-                                objectName: "set-xbox-gamepad"
-                                checked: secXbox.state.gamepad !== false
-                                onToggled: enabled => secXbox.model?.set("gamepad", enabled)
-                            }
-                        }
-                        XboxResolutionRow { xboxModel: secXbox.model }
-                        VRow {
-                            label: qsTr("软件视频解码")
-                            hint: qsTr("兼容选项：画面出现持续花屏时尝试开启，断开后重新连接生效。可能增加 CPU 占用和延迟；超分和补帧仍使用 GPU。")
-                            VSwitch {
-                                objectName: "set-xbox-software-decode"
-                                checked: secXbox.state.softwareDecode === true
-                                onToggled: enabled => secXbox.model?.set("softwareDecode", enabled)
-                            }
-                        }
-                        VRow {
-                            label: qsTr("D3D11VA 硬件解码")
-                            hint: qsTr("部分 Intel 核显花屏时可尝试。关闭软件解码后重新连接生效。")
-                            VSwitch {
-                                objectName: "set-xbox-d3d11-decode"
-                                enabled: secXbox.state.softwareDecode !== true
-                                checked: enabled && secXbox.state.d3d11Decode === true
-                                onToggled: checked => secXbox.model?.set("d3d11Decode", checked)
-                            }
-                        }
-                    }
-                }
 
                 // --- 快捷键 ----------------------------------------------
                 ColumnLayout {
@@ -1410,8 +1140,6 @@ VPage {
                                 { id: "playPause", a: qsTr("播放 / 暂停") },
                                 { id: "seekBack", a: qsTr("后退 5 秒") },
                                 { id: "seekForward", a: qsTr("前进 5 秒") },
-                                { id: "prevTrack", a: qsTr("上一集 / 上一个文件") },
-                                { id: "nextTrack", a: qsTr("下一集 / 下一个文件") },
                                 { id: "volumeUp", a: qsTr("提高音量") },
                                 { id: "volumeDown", a: qsTr("降低音量") },
                                 { id: "mute", a: qsTr("静音 / 取消静音") },
@@ -1423,16 +1151,7 @@ VPage {
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },
                                 { id: "fullscreenStats", a: qsTr("显示 / 隐藏全屏帧率") },
-                                { id: "playlist", a: qsTr("播放列表") },
-                                { id: "toggleMode", a: qsTr("切换极简 / 专业") },
-                                { id: "openFile", a: qsTr("打开本地文件") },
-                                { id: "openUrl", a: qsTr("打开网络地址") },
-                                { id: "exportPage", a: qsTr("进入导出页") },
-                                { id: "subtitleToggle", a: qsTr("字幕开关") },
-                                { id: "subtitleCyclePrimary", a: qsTr("切换主字幕轨") },
-                                { id: "subtitleCycleSecondary", a: qsTr("切换副字幕轨") },
-                                { id: "subtitleDelayBack", a: qsTr("字幕提前 50 ms") },
-                                { id: "subtitleDelayForward", a: qsTr("字幕延后 50 ms") }
+                                { id: "toggleMode", a: qsTr("Toggle focus mode (Play)") }
                             ]
                             delegate: VRow {
                                 id: keyRow
@@ -1472,8 +1191,6 @@ VPage {
                                 { a: qsTr("全屏快速调参面板"), k: "Home" },
                                 { a: qsTr("切换全屏"), k: qsTr("双击画面 / F11 / Alt+Enter") },
                                 { a: qsTr("窗口拖动"), k: qsTr("窗口化下左键按住画面拖动") },
-                                { a: qsTr("播放 / 暂停（播放文件时）"), k: qsTr("单击画面") },
-                                { a: qsTr("字幕延时 ±1 秒"), k: "Shift+Z / Shift+X" },
                                 { a: qsTr("手柄映射侧边面板"), k: "Ctrl+Alt+F1" },
                                 { a: qsTr("键鼠映射速查表 / 释放键鼠"), k: "F2 / F1" },
                                 { a: qsTr("性能诊断卡顿打点（记录中）"), k: "Ctrl+Alt+M" },
@@ -1591,12 +1308,18 @@ VPage {
                         }
                         ColumnLayout {
                             spacing: 4
-                            VH1 { text: "Veyra" }
+                            VH1 { text: "PlayLift" }
                             Text {
-                                text: qsTr("版本 ") + veyra.version
+                                text: (veyra.playliftVersion ? qsTr("Version %1").arg(veyra.playliftVersion) + " · " : "") + qsTr("Veyra engine ") + veyra.version
                                 color: Theme.t2
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody
+                            }
+                            Text {
+                                text: qsTr("PS5 Remote Play and capture card upscaler, built on the Veyra engine by Likely7.")
+                                color: Theme.t3
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsSmall
                             }
                         }
                     }
@@ -1681,16 +1404,6 @@ VPage {
                             }
                         }
                         VRow {
-                            label: qsTr("赞助作者")
-                            hint: qsTr("Patreon、微信与支付宝")
-                            VButton { objectName: "about-sponsor"; text: qsTr("前往"); onClicked: root.section = "sponsor" }
-                        }
-                        VRow {
-                            label: qsTr("交流群")
-                            hint: qsTr("群二维码在项目主页 README 里")
-                            VButton { text: qsTr("查看"); onClicked: veyra.openProjectPage() }
-                        }
-                        VRow {
                             label: qsTr("诊断信息")
                             hint: qsTr("复制后附在反馈里")
                             VButton { text: qsTr("复制"); onClicked: veyra.copyDiagnostics() }
@@ -1732,14 +1445,6 @@ VPage {
                     }
                 }
 
-                // --- 赞助作者 ------------------------------------------------
-                SponsorPanel {
-                    id: secSponsor
-                    objectName: "set-sponsor"
-                    Layout.fillWidth: true
-                    visible: root.section === "sponsor"
-                    onOpenLink: id => veyra.openSponsorLink(id)
-                }
 
                 Item { Layout.preferredHeight: 12 }
             }
