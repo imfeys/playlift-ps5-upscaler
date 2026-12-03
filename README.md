@@ -1,8 +1,12 @@
-# Veyra Capture
+# PlayLift: PS5 Remote Play & Capture Card Upscaler
 
-A simplified interface for [Veyra](https://github.com/Likely7/Veyra-NRVideo) that keeps only the
-two live inputs, a **capture card** and **PS5 Remote Play**, with the full real-time enhancement
-chain intact:
+**PlayLift makes PS5 Remote Play and capture-card gameplay look better on a Windows PC**, in real
+time: AI upscaling to 4K and beyond, denoise, anti-aliasing, HDR and frame generation, for
+playing, streaming and recording.
+
+It is a focused, redesigned interface for [Veyra](https://github.com/Likely7/Veyra-NRVideo) that
+keeps only the two live inputs, a **capture card** (HDMI from a PS5, PS4, Xbox, Switch or second
+PC) and **PS5 Remote Play** over your network, with the full real-time enhancement chain intact:
 
 - super resolution (RTX Video SR, DLSS and the other upscalers Veyra ships)
 - NR enhancement, video denoise, anti-aliasing
@@ -14,14 +18,16 @@ chain intact:
 The engine is Veyra's own C++ / D3D12 code, unchanged except for one small preferences patch
 (see below). This fork replaces the QML user interface.
 
-> This is an unofficial fork. Download Veyra itself only from the official
+> PlayLift is an unofficial fork of Veyra and is not affiliated with or endorsed by Sony
+> Interactive Entertainment. PlayStation and PS5 are trademarks of their owners.
+> Download Veyra itself only from the official
 > [Likely7/Veyra-NRVideo releases](https://github.com/Likely7/Veyra-NRVideo/releases) and check
 > the file against that release's `SHA256SUMS.txt`. The original README is kept as
 > [README.upstream.md](README.upstream.md).
 
 ## What changed
 
-| | Veyra | Veyra Capture |
+| | Veyra | PlayLift |
 |---|---|---|
 | Sources | files, images, network, screen, PC stream, capture card, PS5, Xbox | capture card, PS5 |
 | Pages | Home, Minimal, Pro (list / node), Export, Settings | **Sources**, **Live**, **Settings** |

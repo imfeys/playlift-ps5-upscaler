@@ -1,6 +1,6 @@
 // The window's title bar: always visible outside fullscreen.
 //
-//   [mark] Veyra Capture   Sources  Live  Settings          [● status] [pad] [— □ ×]
+//   [mark] PlayLift        Sources  Live  Settings          [● status] [pad] [— □ ×]
 //
 // The bar is the window's move handle (drag empty space, double click to maximize).
 // It sits above the picture, never over it, so nothing here needs to be cut out of
@@ -55,7 +55,7 @@ Rectangle {
         Text {
             Layout.leftMargin: 8
             Layout.rightMargin: 22
-            text: "Veyra Capture"
+            text: "PlayLift"
             color: Theme.t1
             font.family: Theme.fontUi
             font.pixelSize: 13

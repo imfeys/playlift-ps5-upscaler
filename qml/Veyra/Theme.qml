@@ -1,4 +1,4 @@
-// Design tokens for Veyra Capture.
+// Design tokens for PlayLift.
 //
 // One neutral "graphite" palette: flat surfaces, hairline borders, a single accent
 // colour and no gradients, glows or backdrop art. Everything else in the interface

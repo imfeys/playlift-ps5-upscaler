@@ -1344,15 +1344,15 @@ VPage {
                         }
                         ColumnLayout {
                             spacing: 4
-                            VH1 { text: "Veyra Capture" }
+                            VH1 { text: "PlayLift" }
                             Text {
-                                text: qsTr("版本 ") + veyra.version
+                                text: qsTr("Veyra engine ") + veyra.version
                                 color: Theme.t2
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody
                             }
                             Text {
-                                text: qsTr("A capture-card and PS5 interface for the Veyra engine by Likely7.")
+                                text: qsTr("PS5 Remote Play and capture card upscaler, built on the Veyra engine by Likely7.")
                                 color: Theme.t3
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsSmall

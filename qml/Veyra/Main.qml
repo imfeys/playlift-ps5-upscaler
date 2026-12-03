@@ -1,4 +1,4 @@
-// Veyra Capture: the application shell.
+// PlayLift: the application shell.
 //
 //   * a frameless window with a permanent title bar (TitleBar.qml);
 //   * three pages: Sources ("home"), Live ("pro") and Settings ("set");
@@ -24,7 +24,7 @@ Window {
     // keep it opaque there.
     color: typeof vySoftwareUi !== "undefined" && vySoftwareUi ? Theme.bgOuter : "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "Veyra Capture " + veyra.version
+    title: "PlayLift"
 
     // --- pages --------------------------------------------------------------
     property string page: "home"
