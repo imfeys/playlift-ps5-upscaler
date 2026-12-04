@@ -46,7 +46,7 @@ namespace PlayLiftSetup
             }
         }
         public static string AppZip => "PlayLift-" + Version + "-win64.zip";
-        public static string BaseUrl => "https://github.com/" + Repo + "/releases/download/v" + Version + "/";
+        public static string BaseUrl => "https://github.com/" + Repo + "/releases/download/playlift-v" + Version + "/";
 
         // The official Veyra release PlayLift's engine matches, with the checksums from
         // its SHA256SUMS.txt (Likely7/Veyra-NRVideo, v2.2.3).

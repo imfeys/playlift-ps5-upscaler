@@ -60,7 +60,7 @@ jobs:
             if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Release tags must be playlift-vX.Y.Z, got $env:GITHUB_REF_NAME" }
             $label = $version
           } else {
-            $version = '1.0.0'
+            $version = '1.0.1'
             $label = "$version-dev.$($env:GITHUB_SHA.Substring(0, 8))"
           }
           "PL_VERSION=$version" >> $env:GITHUB_ENV

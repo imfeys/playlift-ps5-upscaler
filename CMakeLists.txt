@@ -8,7 +8,7 @@ if(WIN32)
 endif()
 # PlayLift's own release number (update checks, About, the EXE's product version);
 # the engine keeps its Veyra version in VEYRA_DISPLAY_VERSION.
-set(PLAYLIFT_VERSION "1.0.0" CACHE STRING "PlayLift release version (x.y.z)")
+set(PLAYLIFT_VERSION "1.0.1" CACHE STRING "PlayLift release version (x.y.z)")
 # Moonlight/Xbox have C sources independently of the optional PS5 backend.
 # Shown in the EXE's version resource and in the package name. CMake versions
 # must be numeric, so the beta marker lives here instead.

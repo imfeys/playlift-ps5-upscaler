@@ -63,7 +63,7 @@ namespace PlayLiftSetup
             folderBox.BackColor = Bg; folderBox.ForeColor = Text1; folderBox.BorderStyle = BorderStyle.FixedSingle;
             folderBox.Text = Installer.InstalledFolder() ?? Release.DefaultFolder;
             var browse = FlatButton("Browse…", new Rectangle(414, y - 1, 82, 28), false);
-            browse.Click += (s, e) => Browse();
+            browse.Click += (s, e) => { if (!busy) Browse(); };
             options.Controls.Add(folderBox); options.Controls.Add(browse);
             y += 44;
 
@@ -96,7 +96,7 @@ namespace PlayLiftSetup
             bar.Maximum = 1000;
             installButton.Text = "Install";
             Style(installButton, new Rectangle(330, 492, 100, 34), true);
-            installButton.Click += async (s, e) => await Run();
+            installButton.Click += async (s, e) => { if (!busy) await Run(); };
             cancelButton.Text = "Cancel";
             Style(cancelButton, new Rectangle(436, 492, 100, 34), false);
             cancelButton.Click += (s, e) => { if (busy) cts?.Cancel(); else Close(); };
@@ -202,10 +202,10 @@ namespace PlayLiftSetup
 
             busy = true;
             cts = new CancellationTokenSource();
-            this.options.Enabled = false;
-            installButton.Enabled = false;
+            SetLocked(true);
             status.ForeColor = Text2;
-            var progress = new Progress<Step>(s => { status.Text = s.Text; bar.Value = (int)Math.Round(Math.Max(0, Math.Min(1, s.Fraction)) * 1000); });
+            // Progress reports arrive posted; one landing after the install ends must not hide the result.
+            var progress = new Progress<Step>(s => { if (!busy) return; status.Text = s.Text; bar.Value = (int)Math.Round(Math.Max(0, Math.Min(1, s.Fraction)) * 1000); });
             try
             {
                 await Installer.Install(options, progress, cts.Token);
@@ -213,6 +213,8 @@ namespace PlayLiftSetup
                 status.ForeColor = Lime;
                 status.Text = "PlayLift is installed. Find it in the Start menu" + (options.DesktopShortcut ? " or on your desktop." : ".");
                 cancelButton.Text = "Close";
+                installButton.Text = "Installed";
+                bar.Value = bar.Maximum;
                 if (launch.Checked)
                 {
                     Process.Start(new ProcessStartInfo(Path.Combine(folder, Release.ExeName)) { WorkingDirectory = folder, UseShellExecute = true });
@@ -223,14 +225,26 @@ namespace PlayLiftSetup
             {
                 busy = false;
                 Fail("Setup was cancelled. Run it again to continue; finished downloads are reused.");
-                this.options.Enabled = true; installButton.Enabled = true;
+                SetLocked(false);
             }
             catch (Exception ex)
             {
                 busy = false;
                 Fail(ex.Message);
-                this.options.Enabled = true; installButton.Enabled = true;
+                SetLocked(false);
             }
+        }
+
+        // Disabled WinForms controls draw their text in the system grey, which is unreadable on the
+        // dark theme, so the options are locked instead: they keep their colours but ignore input.
+        void SetLocked(bool locked)
+        {
+            folderBox.ReadOnly = locked;
+            foreach (var r in new[] { gpuNvidia, gpuAmd, gpuKeep, gpuSkip }) r.AutoCheck = !locked;
+            desktop.AutoCheck = !locked; launch.AutoCheck = !locked;
+            foreach (Control c in options.Controls) c.Cursor = locked ? Cursors.Default : (c is Button ? Cursors.Hand : Cursors.Default);
+            installButton.Text = locked ? "Installing…" : "Install";
+            installButton.Cursor = locked ? Cursors.Default : Cursors.Hand;
         }
 
         void Fail(string message)
